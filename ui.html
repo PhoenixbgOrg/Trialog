@@ -1,0 +1,498 @@
+<!DOCTYPE html><html lang="bg"><head><meta charset="utf-8">
+<title>Trialog — равноправен екип от ИИ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6f5f1;--panel:#fff;--ink:#1d1d1b;--mute:#6b6a65;--line:#e2e0d8;--ok:#10803f;--warn:#a86412;--bad:#c0392b;--acc:#5b5bd6;--link:#3f3fc0}
+@media(prefers-color-scheme:dark){:root{--bg:#191917;--panel:#23231f;--ink:#ecebe6;--mute:#9b9a93;--line:#34332e;--ok:#3cba6f;--warn:#e0a040;--link:#a9a9ff}}
+a,a:visited{color:var(--link)}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);
+display:grid;grid-template-columns:300px 1fr 340px;height:100vh}
+aside,#side2{padding:14px;overflow:auto;background:var(--panel)}aside{border-right:1px solid var(--line)}#side2{border-left:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:18px 0 6px}
+.sub{color:var(--mute);font-size:12px}code{font-size:12px;background:var(--bg);padding:0 4px;border-radius:4px}
+textarea,select,input[type=text]{width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:110px;resize:vertical}
+.chk{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}.chk label{display:flex;gap:4px;align-items:center}
+button{padding:6px 11px;border-radius:8px;border:1px solid var(--line);background:var(--ink);color:var(--bg);font:inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--ink)}button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}button:disabled{opacity:.35;cursor:default}button.sm{padding:2px 8px;font-size:12px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.badge{font-size:11px;padding:0 7px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.s-active,.g{color:var(--ok);border-color:var(--ok)}.s-waiting_owner,.y{color:var(--warn);border-color:var(--warn)}.s-paused{color:var(--mute)}.s-done{color:var(--acc);border-color:var(--acc)}.r{color:var(--bad);border-color:var(--bad)}
+main{display:flex;flex-direction:column;height:100vh;min-width:0}
+#head{padding:10px 18px;border-bottom:1px solid var(--line)}#head b{font-size:15px}
+#plain{font-size:15px;font-weight:600;margin-bottom:4px}
+#reason{font-size:13px;color:var(--warn);margin-top:2px}
+.mbox{margin:0 16px 10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}.mbox textarea{width:100%;box-sizing:border-box}.mbox ol{margin:6px 0 8px 18px;padding:0}
+#log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.m{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:8px 12px}
+.m .h{font-size:12px;color:var(--mute);display:flex;gap:8px;align-items:center}.m .h b{font-size:13px;color:var(--ink)}
+.m .b{white-space:pre-wrap;word-wrap:break-word}#prog{margin-top:4px}#prog .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}#prog .fill{height:100%;width:0;background:var(--ok);transition:width .25s linear}#prog .bar.ind .fill{width:30%!important;animation:slide 1.4s ease-in-out infinite}@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}.m .b pre{white-space:pre;overflow:auto;background:var(--bg);padding:6px 8px;border-radius:6px;margin:4px 0;font-size:12px}.s-queued{color:var(--warn);border-color:var(--warn)}#talkall{margin-left:6px}
+.Собственик{border-left-color:var(--warn)}
+.Система{background:transparent;border:none;color:var(--mute);font-size:12px;padding:0 4px}.Система .h{display:none}
+form#say{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}form#say textarea{min-height:40px;height:44px;flex:1}form#say.drop{outline:2px dashed var(--acc,#58f)}
+#imgs{display:flex;gap:6px;flex-wrap:wrap;width:100%}#imgs:empty{display:none}.thumb{position:relative}.thumb img,.mimg{max-height:72px;max-width:120px;border:1px solid var(--line);border-radius:6px;display:block}.mimg{max-height:220px;max-width:100%;margin-top:6px;cursor:zoom-in}.thumb button{position:absolute;top:-6px;right:-6px;padding:0 5px;font-size:12px;line-height:16px}#imgerr{width:100%;color:#c33}#imgerr:empty{display:none}
+.cl{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px;font-size:13px}
+.cl.pend{border-color:var(--warn)}.cl.rej{opacity:.5;text-decoration:line-through}.cl .ev{color:var(--ok);font-size:12px;white-space:pre-wrap;text-decoration:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;animation:p 1s infinite}@keyframes p{50%{opacity:.2}}
+.err{color:var(--bad);font-size:12px;min-height:16px}
+.card{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:6px;font-size:12px}
+.card b{font-size:13px}.bar{height:5px;background:var(--bg);border-radius:3px;margin:4px 0;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+#welcome{max-width:760px;margin:10px auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+#welcome ol{padding-left:20px}#welcome li{margin:6px 0}
+details summary{cursor:pointer;color:var(--mute);font-size:12px}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9}
+#dlg>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;width:min(440px,92vw)}
+#dlg label{display:block;font-size:12px;color:var(--mute);margin-top:8px}
+.opt{display:flex;gap:6px;align-items:flex-start;margin-top:8px;font-size:12px;color:var(--mute)}
+@media(max-width:1150px){body{grid-template-columns:230px 1fr 250px}}
+@media(max-width:860px){body{display:block;height:auto}main{height:80vh}aside,#side2{border:none}}
+</style></head><body>
+<aside>
+<h1>Trialog</h1><div class="sub" id="ver">Равноправен екип от ИИ. Работи само на този компютър.</div>
+<div class="sub" id="upd">Проверка за нова версия: изключена.</div>
+<div class="sub" data-nt style="margin-top:4px">Език / Language: <select id="uilang" style="width:auto;padding:1px 4px"><option value="bg">Български</option><option value="en">English</option></select></div>
+<h2>Нова задача</h2>
+<textarea id="task" placeholder="Опиши какво искаш. ИИ-тата се разбират помежду си и ти дават резултата."></textarea>
+<div class="sub" style="margin-top:6px">Кой участва (поне 2):</div><div class="chk" id="agents"></div>
+<div class="row"><button id="new">Започни</button><button class="sec sm" id="help">Как работи?</button></div>
+<div class="err" id="err"></div>
+<details id="more"><summary>Още настройки</summary>
+<input type="text" id="title" placeholder="Заглавие (по желание)" style="margin-top:6px">
+<div class="sub" style="margin-top:8px">Режим:</div>
+<select id="mode"><option value="talk">Разговор: само обсъждат</option><option value="work">Работа: пишат файлове само в работната папка</option></select>
+<label class="opt"><input type="checkbox" id="saver"> Режим „пестене“: по-кратки отговори и по-малко контекст</label>
+<label class="opt"><input type="checkbox" id="newtalk"> Всички говорят: всеки ИИ във всеки рунд (за малки задачи)</label>
+<input type="text" id="lang" autocomplete="off" value="български" title="Език на разговора" style="margin-top:6px">
+</details>
+<h2>Разрешения</h2><div class="sub" id="permtxt">—</div>
+<div class="sub" id="jailtxt" style="margin-top:4px"></div>
+<div class="row"><button class="sec sm" id="permbtn">Промени разрешенията</button></div>
+<div id="donate"></div><div id="share"></div>
+<div class="row"><button class="sec sm" id="shutdown" title="Спира програмата; отваря се отново от прекия път">Изключи програмата</button></div>
+</aside>
+<main>
+<div id="offline" hidden style="background:var(--bad);color:#fff;padding:8px 18px;font-size:13px">Програмата не отговаря. Пусни я отново от прекия път „Trialog“ (или `python3 trialog.py --open`). Страницата ще се свърже сама.</div>
+<div id="head" hidden><div id="plain"></div><b id="ptitle" data-nt></b> <span id="pstatus"></span>
+<div id="reason"></div>
+<div class="row"><button id="stop" class="sec sm">Стоп</button><button id="skipq" class="sm" hidden>Спри предишната и започни тази</button>
+<button id="talkall" class="sec sm" title="По подразбиране се виждат само последните отговори на всеки ИИ; кодът е сгънат">Покажи целия разговор между ИИ</button></div></div>
+<div id="log"></div>
+<div id="manualbox" class="mbox" hidden><b id="mname"></b>
+<ol><li>Натисни „Копирай подканата“.</li><li>Постави я в уеб чата на този ИИ (браузъра, в който си влязъл) и изчакай отговора.</li><li>Копирай целия отговор и го постави отдолу.</li></ol>
+<div class="row"><button class="sm" id="mcopy">Копирай подканата</button> <a id="mopen" class="sub" target="_blank" rel="noopener noreferrer" hidden>Отвори чата ↗</a> <span class="sub" id="mst"></span></div>
+<details><summary class="sub">Виж подканата</summary><textarea id="mprompt" readonly></textarea></details>
+<textarea id="mans" placeholder="Постави тук отговора от уеб чата…"></textarea>
+<div class="row"><button class="sm" id="msend">Изпрати отговора</button><button class="sm sec" id="mskip">Пропусни хода</button></div></div>
+<div id="limitbox" class="mbox" hidden><b id="lname"></b> <span class="sub" id="lreason"></span>
+<div class="sub">Останаха твърде малко ИИ. Избери как да продължат:</div>
+<div class="row"><select id="lpick"></select><button class="sm" id="linvite">Покани друг ИИ</button></div>
+<div class="row"><button class="sm sec" id="lcont">Продължи с останалите</button></div>
+<div class="row"><a id="lplans" class="sub" target="_blank" rel="noopener noreferrer" hidden>Вдигни абонамента ↗</a><button class="sm sec" id="lretry">Опитай пак</button></div></div>
+<form id="say" hidden><div id="imgs"></div><div id="imgerr" class="sub"></div><textarea id="msg" placeholder="Напиши съобщение: въпрос, промяна или „продължете“ (Ctrl+Enter изпраща)…"></textarea><button type="button" class="sec" id="imgbtn" title="Добави снимка (png, jpg, webp до 5 MB). Може и с Ctrl+V или влачене.">📎 Снимка</button><input type="file" id="imgfile" accept="image/png,image/jpeg,image/webp" multiple hidden><button>Изпрати</button></form>
+</main>
+<div id="side2">
+<h2>ИИ на този компютър</h2>
+<div class="sub">Лимитът тук е колко хода дава Trialog на ден. Реалният остатък в акаунта не се вижда; програмата не го знае.</div>
+<div id="ais"></div>
+<div class="row"><button class="sec sm" id="detect">Провери отново</button><span class="sub" id="asha"></span></div>
+<details id="addai"><summary>+ Добави друг ИИ (всеки CLI с режим „един промпт → отговор“)</summary>
+<label class="sub">Кратко id (латиница): <input type="text" id="aid" placeholder="myai"></label>
+<label class="sub">Име: <input type="text" id="aname" placeholder="MyAI"></label>
+<label class="sub">Команда: <input type="text" id="acmd" placeholder="myai --print"></label>
+<label class="sub">Как получава промпта:
+<select id="amode"><option value="stdin">стандартен вход (най-често)</option><option value="placeholder">в командата — сложи {prompt}</option><option value="file">файл — сложи {prompt_file}</option><option value="manual">уеб чат — без CLI, ти копираш (командата не е нужна)</option></select></label>
+<label class="sub">Линк (по желание): сайт за вход или адрес на уеб чата <input type="text" id="aurl" placeholder="https://…"></label>
+<label class="sub">Папка с входа на този ИИ (ако не успее да влезе): <input type="text" id="ahome" placeholder=".myai"></label>
+<label class="sub"><input type="checkbox" id="awrite"> може да пише в работната папка</label>
+<label class="sub"><input type="checkbox" id="apaid"> платен акаунт</label>
+<div class="row"><button class="sm" id="aadd">Добави</button></div>
+<div class="sub">Добавя се изключен. После натисни „Тествай“ и „Включи“. Ако сгрешиш нещо, добави го пак със същото id. ИИ пише само в работната папка и само когато заключването работи.</div>
+</details>
+<details id="webcat"><summary>+ Добави уеб чат (без инсталиране, колкото искаш)</summary>
+<div class="sub">Един клик добавя участник. В сайта влизаш ти, с акаунта, който той иска (често Google). Trialog не вижда паролите ти. Когато дойде редът му, копираш подканата и връщаш отговора.</div>
+<div id="webcatlist"></div></details>
+<details id="projside" hidden><summary>Подробности: роли, критерии, решения</summary>
+<h2>Роли</h2><div id="roles" class="sub"></div>
+<h2>Кога е готово</h2><div id="cl" class="sub"></div>
+<h2>Решения на екипа</h2><div id="dec" class="sub"></div>
+</details>
+<details id="skills"><summary>Скилове (по желание)</summary>
+<div class="sub">Скилът е кратък текстов файл с указания, напр. „отговаряй кратко“, който се добавя към всеки промпт. Сложи <code>extensions/име.md</code>, после Регистрирай → Активирай. Общо до 4000 знака.</div>
+<div class="sub" id="tipPestene"><b>Пести лимит (безплатно):</b> скилът <code>pestene</code> е вграден в <code>extensions/</code> — кратки отговори, без повторения, „ПАС“ при нищо ново. Натисни при него Регистрирай (източник „Trialog“, лиценз AGPL-3.0-or-later) → Активирай.</div>
+<div id="exts"></div></details>
+<div class="sub" id="sess" style="margin-top:12px"></div>
+</div>
+<div id="dlg" hidden><div><b id="dlgT"></b><div class="sub" id="dlgX" style="margin-top:6px"></div><div id="dlgF"></div>
+<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="sec" id="dlgNo">Отказ</button><button id="dlgOk">Да</button></div></div></div>
+<div id="perm" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:10">
+<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(560px,94vw);max-height:92vh;overflow:auto">
+<b style="font-size:16px">Какво разрешаваш на ИИ-тата на този компютър?</b>
+<div class="sub" style="margin:6px 0 10px">Можеш да го смениш по всяко време от „Промени разрешенията“. ИИ-тата ползват твоите акаунти в Claude Code, Codex, Grok и др.</div>
+<label class="opt" style="color:var(--ink)"><input type="radio" name="lvl" value="talk"><span><b>Само разговор</b> (най-безопасно). ИИ-тата обсъждат и дават код и команди. Ти решаваш какво да изпълниш.</span></label>
+<label class="opt" style="color:var(--ink)"><input type="radio" name="lvl" value="folder"><span><b>Работа в една папка</b> (препоръчително). ИИ-тата имат пълни права, но само в папката по-долу. Всичко друго е заключено: без браузър, без екрана, без другите ти файлове.</span></label>
+<input type="text" id="permroot" placeholder="Работна папка (празно = workspace в папката на Trialog)" style="margin:4px 0 4px 24px;width:calc(100% - 24px)">
+<div class="err" id="permerr"></div>
+<div class="row" style="justify-content:flex-end"><button class="sec" id="permno">Отказ</button><button id="permok">Запази</button></div>
+</div></div>
+<div id="privacy" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:12">
+<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(560px,94vw);max-height:92vh;overflow:auto">
+<b style="font-size:16px">Какво се изпраща към доставчиците</b>
+<div class="sub" style="margin:6px 0">Всичко, което пишеш в Trialog, и отговорите на другите ИИ се изпращат към доставчика на всеки избран облачен ИИ. Важи и за безплатен, и за платен план. Trialog не може да го спре.</div>
+<div class="sub">Дали разговорите се ползват за обучение и колко време се пазят, решава доставчикът и планът. Изключването на обучението не спира изпращането. Провери настройките си:</div>
+<div class="sub">Claude, и безплатният план: Настройки → Privacy → „Help Improve our AI models“. <a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings" target="_blank" rel="noopener noreferrer">настройката ↗</a></div>
+<div class="sub">ChatGPT и Codex: Настройки → Data controls → „Improve the model for everyone“. <a href="https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt" target="_blank" rel="noopener noreferrer">настройката ↗</a></div>
+<div class="sub">Grok: Настройки → Data Controls → „Improve the model“ (на сайта: Data → „Improve the Model“). <a href="https://spacexsi.com/legal/faq" target="_blank" rel="noopener noreferrer">настройката ↗</a> <a href="https://spacexsi.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">политиката ↗</a></div>
+<div class="sub">Gemini в браузъра: Настройки → Gemini History → махни „Chat content including text & uploads“. <a href="https://support.google.com/gemini/answer/13278892?hl=en" target="_blank" rel="noopener noreferrer">настройката ↗</a></div>
+<div class="sub">За другите доставчици и за CLI-тата на Grok, Antigravity и Gemini няма проверка тук. Отвори политиката им.</div>
+<div class="sub">Не пиши пароли, свои или чужди лични данни и фирмени тайни.</div>
+<div class="row" style="justify-content:flex-end"><button id="privok" type="button">Разбрах</button></div>
+</div></div>
+<template id="welcomeT"><div id="welcome">
+<h2 style="margin-top:0">Първи стъпки</h2>
+<ol>
+<li><b>Опиши задачата вляво</b> и натисни <b>Започни</b>.</li>
+<li><b>ИИ-тата работят сами.</b> Разпределят си работата и решават помежду си. Не те питат за одобрение.</li>
+<li><b>Готово.</b> Виждаш крайните отговори. Искаш промяна? Напиши я отдолу и те продължават.</li>
+</ol>
+<div class="sub">Вдясно са ИИ-тата на този компютър. Нужни са поне два, които са <span class="badge g">инсталиран</span> и <span class="badge g">влязъл</span>. Файлове пишат само в работната папка.</div>
+<div class="sub"><b>Какво се изпраща.</b> Текстът ти и отговорите на другите ИИ отиват при доставчика, и при безплатен, и при платен план. Trialog не може да го спре. <button type="button" class="sec sm" id="privmore">Къде се спира обучението</button></div>
+</div></template>
+<script>
+// Език на интерфейса (BG/EN). Съдържанието (реплики на ИИ, задачи, критерии) не се превежда.
+const LANG=localStorage.getItem('trialogLang')||((navigator.language||'').toLowerCase().startsWith('bg')?'bg':'en');
+const I18N={"Номерът на тази версия не може да се сравни.": "This version's number cannot be compared.", "Отвори чата ↗": "Open the chat ↗", "Сайт: вход и регистрация ↗": "Website: sign in / sign up ↗", "сайт ↗": "site ↗", "добавен": "added", "+ Добави уеб чат (без инсталиране, колкото искаш)": "+ Add a web chat (nothing to install, as many as you like)", "Един клик добавя участник. В сайта влизаш ти, с акаунта, който той иска (често Google). Trialog не вижда паролите ти. Когато дойде редът му, копираш подканата и връщаш отговора.": "One click adds a participant. You sign in on the website with the account it asks for (often Google). Trialog never sees your passwords. On its turn you copy the prompt and bring back the answer.", "Линк (по желание): сайт за вход или адрес на уеб чата": "Link (optional): sign-in website or web chat address", "влез в сайта с акаунта, който той предлага (напр. Google)": "sign in on the website with the account it asks for (e.g. Google)", "линкът трябва да започва с https:// и да е без интервали": "the link must start with https:// and contain no spaces", "вече е добавен": "already added", "нерегистриран": "unregistered", "ПРОМЕНЕН": "CHANGED", "Trialog — равноправен екип от ИИ": "Trialog — an equal team of AIs", "Равноправен екип от ИИ. Работи само на този компютър.": "An equal team of AIs. Runs only on this computer.", "Заглавие (по желание)": "Title (optional)", "Режим:": "Mode:", "Режим „пестене“: по-кратки отговори и по-малко контекст": "“Saver” mode: shorter answers and less context", "Език на разговора": "Conversation language", "Започни": "Start", "Как работи?": "How does it work?", "Още няма.": "None yet.", "Разрешения": "Permissions", "Промени разрешенията": "Change permissions", "Спира програмата; отваря се отново от прекия път": "Stops the program; reopen it from the shortcut", "Изключи програмата": "Shut down the program", "Програмата не отговаря. Пусни я отново от прекия път „Trialog“ (или `python3 trialog.py --open`). Страницата ще се свърже сама.": "The program is not responding. Start it again from the “Trialog” shortcut (or `python3 trialog.py --open`). This page will reconnect by itself.", "Продължи": "Continue", "Стоп": "Stop", "пестене": "saver", "Копирай": "Copy", "Натисни „Копирай подканата“.": "Press “Copy the prompt”.", "Постави я в уеб чата на този ИИ (браузъра, в който си влязъл) и изчакай отговора.": "Paste it into this AI’s web chat (in the browser where you are signed in) and wait for the answer.", "Копирай целия отговор и го постави отдолу.": "Copy the whole answer and paste it below.", "Копирай подканата": "Copy the prompt", "Виж подканата": "Show the prompt", "Постави тук отговора от уеб чата…": "Paste the answer from the web chat here…", "Изпрати отговора": "Send the answer", "Пропусни хода": "Skip the turn", "Изпрати": "Send", "ИИ на този компютър": "AIs on this computer", "Лимитът тук е колко хода дава Trialog на ден. Реалният остатък в акаунта не се вижда; програмата не го знае.": "The limit here is how many turns Trialog gives per day. The real remaining quota in your account is not visible; the program does not know it.", "Провери отново": "Check again", "+ Добави друг ИИ (всеки CLI с режим „един промпт → отговор“)": "+ Add another AI (any CLI with a “one prompt → answer” mode)", "Кратко id (латиница):": "Short id (Latin letters):", "Име:": "Name:", "Команда:": "Command:", "Как получава промпта:": "How it receives the prompt:", "стандартен вход (най-често)": "standard input (most common)", "в командата — сложи {prompt}": "in the command — put {prompt}", "файл — сложи {prompt_file}": "file — put {prompt_file}", "уеб чат — без CLI, ти копираш (командата не е нужна)": "web chat — no CLI, you copy (no command needed)", "платен акаунт": "paid account", "Добави": "Add", "Скилове": "Skills", "Скилът е кратък текстов файл с указания, напр. „отговаряй кратко“, който се добавя към всеки промпт. Сложи": "A skill is a short text file with instructions, e.g. “answer briefly”, added to every prompt. Put", "extensions/име.md": "extensions/name.md", ", после Регистрирай → Активирай. Общо до 4000 знака.": ", then Register → Activate. Up to 4000 characters in total.", "Пести лимит (безплатно):": "Save quota (free):", "скилът": "the skill", "е вграден в": "is built into", "— кратки отговори, без повторения, „ПАС“ при нищо ново. Натисни при него Регистрирай (източник „Trialog“, лиценз AGPL-3.0-or-later) → Активирай.": "— short answers, no repetition, “ПАС” (pass) when there is nothing new. Press Register next to it (source “Trialog”, license AGPL-3.0-or-later) → Activate.", "Отказ": "Cancel", "Да": "Yes", "Какво разрешаваш на ИИ-тата на този компютър?": "What do you allow the AIs to do on this computer?", "Можеш да го смениш по всяко време от „Промени разрешенията“. ИИ-тата ползват твоите акаунти в Claude Code, Codex, Grok и др.": "You can change this at any time from “Change permissions”. The AIs use your accounts in Claude Code, Codex, Grok etc.", "Само разговор": "Talk only", "(най-безопасно). ИИ-тата обсъждат и дават код и команди. Ти решаваш какво да изпълниш.": "(safest). The AIs discuss and give code and commands. You decide what to run.", "Работа в една папка": "Work in one folder", "(препоръчително). ИИ-тата четат и пишат файлове само в папката по-долу, един по един. Ползвай папка с git, за да виждаш и връщаш всяка промяна.": "(recommended). The AIs read and write files only in the folder below, one at a time. Use a folder with git so you can see and revert every change.", "Папка за работа, напр. ~/Projects": "Work folder, e.g. ~/Projects", "Запази": "Save", "Първи стъпки": "First steps", "инсталиран": "installed", "и": "and", "влязъл": "signed in", "Опиши задачата вляво": "Describe the task on the left", "Работа:": "Work:", "не е влязъл": "not signed in", "проверен": "verified", "непроверен": "unverified", "може да работи с файлове в режим „Работа“": "can work with files in “Work” mode", "✎ работа": "✎ work", "Остатък в акаунта: CLI не го показва": "Account quota: the CLI does not show it", "изолация": "isolation", "Изключи": "Disable", "Включи": "Enable", "Тествай": "Test", "1 кратко извикване (брои се в лимита)": "1 short call (counts toward the limit)", "тества се…": "testing…", "грешка": "error", "работи": "running", "чака теб": "waiting for you", "пауза": "paused", "завършен": "done", "Инсталирани, но изключени": "Installed but disabled", "проверявам…": "checking…", "ГОТОВО": "DONE", "ПРОДЪЛЖАВАМЕ": "CONTINUE", "разговор": "talk", "Още няма. ИИ-тата предлагат критерии в първия рунд.": "None yet. The AIs propose criteria in the first round.", "отхвърлен": "rejected", "одобрен": "approved", "чака твоето одобрение": "awaiting your approval", "Още не са избрани": "Not chosen yet", "Подкрепи проекта": "Support the project", "Сподели": "Share", "★ Звезда в GitHub": "★ Star on GitHub", "Копира кратък текст с линка, за да го пратиш на приятел": "Copies a short text with the link to send to a friend", "Няма готов ИИ — виж вдясно.": "No AI is ready — see the right side.", "Готови за работа": "Ready to work", "Не са инсталирани тук (за други потребители)": "Not installed here (for other users)", "Проверява се…": "Checking…", "няма agents.json": "no agents.json", "активен": "active", "Няма файлове.": "No files.", "Препоръчан: пести лимит на всички ИИ. Регистрирай → Активирай.": "Recommended: saves quota for every AI. Register → Activate.", "неактивен": "inactive", "Регистрирай": "Register", "Записва отпечатък (SHA-256), откъде е и лиценза. После натисни „Активирай“.": "Stores a fingerprint (SHA-256), where it comes from and its license. Then press “Activate”.", "Откъде е? (URL или „написан от мен“)": "Where is it from? (URL or “written by me”)", "написан от мен": "written by me", "Лиценз": "License", "Активирай": "Activate", "Деактивирай": "Deactivate", "Върни предишна": "Restore previous", "копирано ✓": "copied ✓", "маркирано — натисни Ctrl+C": "selected — press Ctrl+C", "постави отговора от уеб чата": "paste the answer from the web chat", "Този ИИ няма да каже нищо в този рунд. Останалите продължават.": "This AI will say nothing this round. The others continue.", "Пропусни": "Skip", "Собственик": "Owner", "Система": "System", "уеб чат: ти копираш подканата и отговора": "web chat: you copy the prompt and the answer", "празно": "write something first", "проектът е завършен": "the project is finished", "избери поне 2 ИИ": "pick at least 2 AIs", "нужна е задача": "a task is required", "друг проект вече работи — спри го първо": "another project is running — stop it first", "няма такъв ИИ": "no such AI", "вече има ИИ с такъв id": "an AI with this id already exists", "първо регистрирай": "register first", "няма предишна версия": "no previous version", "нужни са източник и лиценз": "source and license are required", "файлът е променен — регистрирай отново": "the file was changed — register it again", "нужни са id (латиница/цифри), име и команда": "id (Latin letters/digits), name and command are required", "нужни са id (латиница/цифри) и име": "id (Latin letters/digits) and name are required", "режим „Работа“ не е разрешен — отвори „Разрешения“ вляво": "“Work” mode is not allowed — open “Permissions” on the left", "работната папка трябва да съществува и да е вътре в домашната ти папка (не самата тя)": "the work folder must exist and be inside your home folder (not the home folder itself)", "не давай на ИИ-тата самата работеща програма — ползвай копие (напр. selfdev/)": "do not give the AIs the running program itself — use a copy (e.g. selfdev/)", "никой от избраните ИИ няма режим „Работа“": "none of the chosen AIs supports “Work” mode", "спряно от собственика": "stopped by the owner", "програмата беше рестартирана": "the program was restarted", "махнат от опашката от собственика": "removed from the queue by the owner", "дойде редът му": "its turn came", "чака собственика": "waiting for the owner", "неизвестен": "unknown", "по подразбиране": "default", "на опашка": "queued", "Покажи целия разговор между ИИ": "Show the whole conversation between the AIs", "Покажи само крайните отговори": "Show only the final answers", "По подразбиране се виждат само последните отговори на всеки ИИ; кодът е сгънат": "By default only each AI's latest answer is shown; code is folded", "Покани друг ИИ": "Invite another AI", "Продължи с останалите": "Continue with the rest", "Вдигни абонамента ↗": "Upgrade the plan ↗", "няма свободен готов ИИ": "no free ready AI", "(уеб чат)": "(web chat)", "изчерпа дневния си лимит в Trialog": "used up its daily limit in Trialog", "изключен": "disabled", "не отговори": "did not answer", "всички говорят": "everyone talks", "Роли": "Roles", "Още няма. В рунд 1 всеки пише „РОЛЯ: …“.": "None yet. In round 1 each one writes “РОЛЯ: …”.", "Какво се изпраща към доставчиците": "What is sent to the providers", "Всичко, което пишеш в Trialog, и отговорите на другите ИИ се изпращат към доставчика на всеки избран облачен ИИ. Важи и за безплатен, и за платен план. Trialog не може да го спре.": "Everything you write in Trialog, and the other AIs’ replies, is sent to the provider of each selected cloud AI. This is true on a free plan and on a paid plan. Trialog cannot stop it.", "Дали разговорите се ползват за обучение и колко време се пазят, решава доставчикът и планът. Изключването на обучението не спира изпращането. Провери настройките си:": "Whether chats are used for training, and how long they are kept, is up to the provider and the plan. Turning training off does not stop the sending. Check your settings:", "Claude, и безплатният план: Настройки → Privacy → „Help Improve our AI models“.": "Claude, including the free plan: Settings → Privacy → “Help Improve our AI models”.", "ChatGPT и Codex: Настройки → Data controls → „Improve the model for everyone“.": "ChatGPT and Codex: Settings → Data controls → “Improve the model for everyone”.", "Grok: Настройки → Data Controls → „Improve the model“ (на сайта: Data → „Improve the Model“).": "Grok: Settings → Data Controls → “Improve the model” (on the website: Data → “Improve the Model”).", "Gemini в браузъра: Настройки → Gemini History → махни „Chat content including text & uploads“.": "Gemini in the browser: Settings → Gemini History → turn off “Chat content including text & uploads”.", "настройката ↗": "the setting ↗", "политиката ↗": "the policy ↗", "За другите доставчици и за CLI-тата на Grok, Antigravity и Gemini няма проверка тук. Отвори политиката им.": "For the other providers, and for the Grok, Antigravity and Gemini CLIs, there is no check here. Open their policy.", "Не пиши пароли, свои или чужди лични данни и фирмени тайни.": "Do not write passwords, your own or anyone else’s personal data, or company secrets.", "Разбрах": "I understand", "Какво се изпраща.": "What is sent.", "Текстът ти и отговорите на другите ИИ отиват при доставчика, и при безплатен, и при платен план. Trialog не може да го спре.": "Your text and the other AIs’ replies go to the provider, on a free plan and on a paid plan. Trialog cannot stop it.", "Къде се спира обучението": "Where to turn training off", "📎 Снимка": "📎 Image", "Добави снимка (png, jpg, webp до 5 MB). Може и с Ctrl+V или влачене.": "Add an image (png, jpg, webp up to 5 MB). Ctrl+V or drag and drop also work.", "Махни снимката": "Remove the image", "До 8 снимки на реплика.": "Up to 8 images per message.", "Само png, jpg или webp.": "Only png, jpg or webp.", "Снимката е над 5 MB.": "The image is over 5 MB.", "Снимката не е приета": "The image was not accepted", "мрежа": "network", "Проверка за нова версия: изключена.": "New-version check: off.", "Включи проверката": "Turn the check on", "Изключи проверката": "Turn the check off", "Проверката чака адрес на хранилището в about.json.": "The check waits for the repository address in about.json.", "Няма по-нова версия.": "No newer version.", "Проверката за версия не получи разбираем отговор.": "The version check got no usable answer.", "Проверката за версия не тръгна: папката state/ не може да се запише.": "The version check did not run: the state/ folder is not writable.", "изданието ↗": "the release ↗", "Нова задача": "New task", "Опиши какво искаш. ИИ-тата се разбират помежду си и ти дават резултата.": "Describe what you want. The AIs work it out together and give you the result.", "Кой участва (поне 2):": "Who takes part (at least 2):", "Още настройки": "More settings", "Разговор: само обсъждат": "Talk: they only discuss", "Работа: пишат файлове само в работната папка": "Work: they write files only in the work folder", "Спри предишната и започни тази": "Stop the previous one and start this", "Останаха твърде малко ИИ. Избери как да продължат:": "Too few AIs are left. Choose how to continue:", "Опитай пак": "Try again", "Напиши съобщение: въпрос, промяна или „продължете“ (Ctrl+Enter изпраща)…": "Write a message: a question, a change or “continue” (Ctrl+Enter sends)…", "Подробности: роли, критерии, решения": "Details: roles, criteria, decisions", "Кога е готово": "When it is done", "Решения на екипа": "Team decisions", "Скилове (по желание)": "Skills (optional)", "и натисни": "and press", "ИИ-тата работят сами.": "The AIs work on their own.", "Разпределят си работата и решават помежду си. Не те питат за одобрение.": "They split the work and decide among themselves. They don't ask you to approve anything.", "Готово.": "Done.", "Виждаш крайните отговори. Искаш промяна? Напиши я отдолу и те продължават.": "You see the final answers. Want a change? Write it below and they go on.", "Вдясно са ИИ-тата на този компютър. Нужни са поне два, които са": "On the right are the AIs on this computer. You need at least two that are", "Файлове пишат само в работната папка.": "They write files only in the work folder.", "спряно": "stopped", "готово": "done", "чака ред": "waiting its turn", "предложен": "proposed", "Тази задача няма да тръгне. Предишната продължава.": "This task will not start. The previous one goes on.", "♥ Подкрепи проекта": "♥ Support the project", "Уеб чат (ръчно)": "Web chat (manual)", "редът ѝ дойде, но няма твое съобщение от последните 24 часа, затова не тръгна сама": "its turn came, but you have not written in the last 24 hours, so it did not start by itself", "чака предишната задача да свърши": "waits for the previous task to finish", "два кръга без напредък": "two rounds without progress", "казаха каквото имаха по задачата": "they have said all they had to say about the task", "🔒 ИИ-тата са заключени: пишат само в работната папка. Без браузър, без екрана и без другите ти файлове.": "🔒 The AIs are locked in: they write only in the work folder. No browser, no screen and none of your other files.", "Без заключване: ИИ-тата могат само да разговарят и не пишат файлове.": "No lock: the AIs can only talk and cannot write files.", "Заключването работи само на Linux.": "The lock works only on Linux.", "Липсва програмата bubblewrap (пакет „bubblewrap“).": "The bubblewrap program is missing (package “bubblewrap”).", "Системата не позволява на bubblewrap да заключва програми.": "The system does not let bubblewrap lock programs.", "(препоръчително). ИИ-тата имат пълни права, но само в папката по-долу. Всичко друго е заключено: без браузър, без екрана, без другите ти файлове.": "(recommended). The AIs have full rights, but only in the folder below. Everything else is locked: no browser, no screen, none of your other files.", "Работна папка (празно = workspace в папката на Trialog)": "Work folder (empty = workspace inside the Trialog folder)", "Работа (недостъпно: виж „Разрешения“)": "Work (unavailable: see “Permissions”)", "Добавя се изключен. После натисни „Тествай“ и „Включи“. Ако сгрешиш нещо, добави го пак със същото id. ИИ пише само в работната папка и само когато заключването работи.": "It is added switched off. Then press “Test” and “Enable”. If something is wrong, add it again with the same id. The AI writes only in the work folder, and only when the lock works.", "Папка с входа на този ИИ (ако не успее да влезе):": "This AI's login folder (if it cannot sign in):", "може да пише в работната папка": "can write in the work folder", "Всички говорят: всеки ИИ във всеки рунд (за малки задачи)": "Everyone talks: every AI in every round (for small tasks)", "Работещата задача спира. Пускаш програмата отново от прекия път.": "The running task stops. Start the program again from the shortcut.", ". Файлове пишат само в работната папка.": ". They write files only in the work folder.", "Напиши съобщение, за да продължат": "Write a message so they go on", "Чака предишната задача да свърши.": "Waiting for the previous task to finish.", "няма такава задача или файлът е повреден": "there is no such task, or the file is damaged", "друга задача вече работи — спри я първо": "another task is running — stop it first", "задачата е завършена или има чакащ ръчен ход": "the task is finished or a web chat turn is waiting", "ИИ вече участва в задачата": "this AI already takes part in the task", "няма активен ИИ в задачата": "no active AI in the task", "неразбираема заявка": "the request was not understood", "няма": "not found", "невалиден id": "invalid id", "невалиден ИИ": "invalid AI", "ИИ е изключен": "the AI is disabled", "ИИ не е инсталиран или командата е друга програма": "the AI is not installed, or the command is a different program", "ИИ е изчерпал дневния си лимит в Trialog": "the AI has used up its daily limit in Trialog", "няма такъв ИИ за замяна": "no such AI to replace", "няма ИИ, който чака решение за лимит": "no AI is waiting for a decision about a limit", "невалиден избор": "invalid choice", "до 8 снимки на реплика": "up to 8 images per message", "няма чакащ ход на ръчен участник": "no web chat turn is waiting", "непознат адрес": "unknown address", "непознато действие": "unknown action", "agents.json липсва или е повреден": "agents.json is missing or damaged", "няма такъв уеб чат в каталога": "no such web chat in the catalog", "начин на подаване: stdin, file, placeholder или manual": "way to pass the prompt: stdin, file, placeholder or manual", "при „файл“ командата трябва да съдържа {prompt_file}": "with “file” the command must contain {prompt_file}", "при „в командата“ командата трябва да съдържа {prompt}": "with “in the command” the command must contain {prompt}", "уеб чат — няма какво да се тества на компютъра": "web chat — nothing to test on this computer", "липсва отговор от ИИ": "no answer from the AI", "enabled: true или false": "enabled: true or false", "ниво: talk или folder": "level: talk or folder", "невалиден или твърде голям Content-Length": "the request is invalid or too large", "папката трябва да съществува и да е вътре в домашната ти папка (не самата тя)": "the folder must exist and be inside your home folder (not the home folder itself)", "скрита папка не може да е работна: там са настройките и паролите на програмите": "a hidden folder cannot be the work folder: programs keep their settings and passwords there", "не давай на ИИ-тата самата работеща програма — избери друга папка": "do not give the AIs the running program itself — choose another folder", "Режим „Работа“ е спрян: без заключване в една папка ИИ не може да пише файлове.": "“Work” mode is off: without the one-folder lock an AI cannot write files.", "bubblewrap не тръгва на тази система.": "bubblewrap does not start on this system.", "работната папка вече е друга; започни нова задача": "the work folder has changed; start a new task", "няма наличен ИИ (изключени, с изчерпан лимит или оставени настрана)": "no AI is available (disabled, out of quota or set aside)", "ИИ отново е наличен — работата продължава": "an AI is available again — the work continues", "всички ИИ казаха, че е готово": "all AIs said it is done", "липсва в agents.json": "missing from agents.json", "промптът е твърде дълъг за този ИИ (включи „пестене“)": "the prompt is too long for this AI (turn on “saver”)", "на Windows този ИИ е .cmd програма — подавай промпта през stdin или файл, не като аргумент": "on Windows this AI is a .cmd program — pass the prompt through stdin or a file, not as an argument", "опита да ползва инструменти, вместо да отговори (тук няма достъп до файлове) — ходът се пропуска": "it tried to use tools instead of answering (no file access here) — the turn is skipped", "(възможно е лимитът на акаунта да е изчерпан)": "(the account limit may be used up)", "(може би не намира входа си: добави го отново със същото id и попълни папката с входа)": "(it may not find its login: add it again with the same id and fill in the login folder)", "(възможно е лимитът на акаунта да е изчерпан) (може би не намира входа си: добави го отново със същото id и попълни папката с входа)": "(the account limit may be used up, or it may not find its login: add it again with the same id and fill in the login folder)", "входът на Antigravity е в общия ключодържател, а той не се дава на ИИ, защото там са всичките ти пароли. Antigravity не участва, докато входът му не е в собствен файл.": "Antigravity keeps its login in the shared keyring, and AIs do not get access to it because all your passwords are there. Antigravity does not take part until its login is in its own file.", "замества отпаднал ИИ": "replaces an AI that dropped out", "реплика на собственика събужда всички": "a message from the owner wakes everyone", "публикуване по PUBLISHING.md": "publishing by PUBLISHING.md", "всички говорят (настройка)": "everyone talks (setting)", "няма одобрен чеклист — роли и критерии": "no approved checklist yet — roles and criteria", "всички критерии имат доказателства — глас за ГОТОВО": "all criteria have evidence — vote on DONE", "връщане след проблем — отчет по пропуснатото": "back after a problem — reports on what it missed", "чеклистът е пълен (40)": "the checklist is full (40)", "повреден PNG": "damaged PNG", "повреден JPEG": "damaged JPEG", "повреден WebP": "damaged WebP", "приемат се само PNG, JPEG и WebP (проверено по съдържанието)": "only PNG, JPEG and WebP are accepted (checked by content)", "невалидно име на снимка": "invalid image name", "няма такава снимка": "no such image", "име: само латиница, цифри, _ и -": "name: only Latin letters, digits, _ and -", "symlink или път извън extensions/ не се допуска": "a symlink or a path outside extensions/ is not allowed", "липсва файл": "file missing", "ПРОМЕНЕН след регистрация": "CHANGED after registration", "Ollama (локален)": "Ollama (local)", "Пестене на лимит: кратки и точни отговори": "Saving quota: short and exact answers", "Ясни стъпки за човека": "Clear steps for a person", "уеб чат: нищо не се изпълнява на компютъра; ти пренасяш текста": "web chat: nothing runs on the computer; you carry the text", "добавен от теб; на Linux е заключен: без браузър, екран и други файлове": "added by you; locked on Linux: no browser, no screen and no other files", "без инструменти, MCP и скилове; вижда глобалния CLAUDE.md и auto-memory на потребителя": "no tools, MCP or skills; it sees the user’s global CLAUDE.md and auto-memory", "sandbox read-only, ephemeral; изолацията от MCP/памет е непроверена": "read-only sandbox, ephemeral; isolation from MCP/memory is not verified", "plan режим, без памет; схемите на инструментите остават в контекста му": "plan mode, no memory; the tool schemas stay in its context", "НЕПРОВЕРЕН адаптер — флаговете за режим само-разговор не са тествани": "UNVERIFIED adapter — the talk-only flags are not tested", "plan режим + sandbox; промптът се подава като аргумент (до ~120 KB)": "plan mode + sandbox; the prompt is passed as an argument (up to ~120 KB)", "разговор: --trust-tools= (нито един инструмент). Няма work_argv: kiro-cli 3.10.2 казва, че --trust-tools важи и извън папката, а във v3 fs_write включва изтриване. В help няма флаг за локална граница на папката.": "talk: --trust-tools= (no tools at all). No work_argv: kiro-cli 3.10.2 says --trust-tools also applies outside the folder, and in v3 fs_write includes deleting. Its help shows no flag that limits it to one folder.", "агент plan (без промени по файлове); безплатен модел по подразбиране": "plan agent (no file changes); a free model by default", "НЕПРОВЕРЕН адаптер — режимът само-разговор не е тестван": "UNVERIFIED adapter — talk-only mode is not tested", "НЕПРОВЕРЕН адаптер": "UNVERIFIED adapter", "НЕПРОВЕРЕН адаптер — без флагове за забрана на инструменти": "UNVERIFIED adapter — no flags to block tools", "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“": "UNVERIFIED adapter — the flags come from the documentation [estimate]; press “Test”", "локален модел: без интернет и без акаунт; качеството зависи от модела": "local model: no internet and no account; the quality depends on the model", "НЕПРОВЕРЕН адаптер [О]: в режим -p Kimi ползва автоматични разрешения за инструменти — пуска се в празна папка": "UNVERIFIED adapter [estimate]: in -p mode Kimi approves tools automatically — it runs in an empty folder", "уеб чат: нищо не се изпълнява на компютъра; ти копираш подканата в браузъра и връщаш отговора": "web chat: nothing runs on the computer; you copy the prompt into the browser and bring back the answer", "пусни `claude` веднъж и влез с акаунта си (Pro/Max)": "run `claude` once and sign in with your account (Pro/Max)", "codex login   (избери Sign in with ChatGPT)": "codex login   (choose Sign in with ChatGPT)", "виж официалната страница на Grok CLI от xAI": "see the official Grok CLI page by xAI", "пусни `gemini` веднъж и избери вход с Google акаунт (има безплатен лимит)": "run `gemini` once and choose sign-in with a Google account (it has a free quota)", "пусни `agy` веднъж и влез с Google акаунт": "run `agy` once and sign in with a Google account", "инсталирай Google Antigravity CLI (agy) от официалната страница": "install the Google Antigravity CLI (agy) from the official page", "инсталирай Kiro CLI от kiro.dev": "install the Kiro CLI from kiro.dev", "работи и без вход с безплатните модели; `opencode auth login` за твой акаунт": "works without signing in, with the free models; `opencode auth login` for your own account", "muse login (иска вход в Meta)": "muse login (needs a Meta sign-in)", "пусни `qwen` веднъж и влез с Qwen OAuth (безплатен лимит)": "run `qwen` once and sign in with Qwen OAuth (free quota)", "пусни `copilot` и влез с GitHub акаунт (има безплатен план)": "run `copilot` and sign in with a GitHub account (it has a free plan)", "cursor-agent login (Cursor акаунт, има безплатен план)": "cursor-agent login (Cursor account, it has a free plan)", "q login (безплатен AWS Builder ID)": "q login (free AWS Builder ID)", "инсталирай Amazon Q Developer CLI от aws.amazon.com": "install the Amazon Q Developer CLI from aws.amazon.com", "amp login (има безплатен режим)": "amp login (it has a free mode)", "не е нужен акаунт — моделът работи на твоя компютър (нужни са RAM/GPU)": "no account needed — the model runs on your computer (needs RAM/GPU)", "curl -fsSL https://ollama.com/install.sh | sh   и   ollama pull llama3.2": "curl -fsSL https://ollama.com/install.sh | sh   and   ollama pull llama3.2", "droid (вход с Factory акаунт)": "droid (sign in with a Factory account)", "инсталирай Qoder CLI от qoder.com": "install the Qoder CLI from qoder.com", "пусни `iflow` и влез (безплатен)": "run `iflow` and sign in (free)", "kimi login (Kimi Code акаунт)": "kimi login (Kimi Code account)", "влез в уеб чата в браузъра": "sign in to the web chat in your browser", "нищо за инсталиране — ползва чат в браузъра (claude.ai, chatgpt.com, grok.com, gemini.google.com, kimi.com…)": "nothing to install — it uses a chat in your browser (claude.ai, chatgpt.com, grok.com, gemini.google.com, kimi.com…)", "curl -fsSL https://claude.ai/install.sh | bash   (или: npm install -g @anthropic-ai/claude-code)": "curl -fsSL https://claude.ai/install.sh | bash   (or: npm install -g @anthropic-ai/claude-code)", "няма такъв ИИ за публикуване": "no such AI for publishing", "няма такъв критерий за проверка": "no such criterion to check"};
+const tr=s=>{if(LANG==='bg'||!s)return s;return tr1(s).replace(/\(уеб\)/g,'(web)').replace(/\(уеб чат\)/g,'(web chat)')};
+function tr1(s){if(I18N[s])return I18N[s];for(const[re,rep]of PAT)if(re.test(s))return s.replace(re,rep);for(const[re,rep]of PART)s=s.replace(re,rep);return s}
+// части от съставни изречения (редът за състоянието и съобщенията на системата)
+const PART=[
+ [/^Готови (\d+) от (\d+)(?: \(още (\d+) предложени\))?\.(?: |$)([\s\S]*)$/,(m,a,b,c,rest)=>`${a} of ${b} criteria done${c?` (${c} more proposed)`:''}. `+(rest?tr(rest):'')],
+ [/^Спряно: ([\s\S]*?)\. Напиши съобщение и продължават\./,(m,x)=>`Stopped: ${tr(x)}. Write a message and they go on.`],
+ [/^Готово\. Можеш да го провериш; ако искаш промяна, напиши я отдолу\./,'Done. You can check it; if you want a change, write it below.'],
+ [/^Сега: (.+?) прави качването\./,'Now $1 is doing the upload.'],[/^Сега пише (.+?)\.(?= |$)/,'$1 is writing now.'],
+ [/^Подготвя следващия ход\./,'Preparing the next turn.'],
+ [/ Въпрос към теб: /,' Question for you: '],
+ [/(\S[^.;]*?) не даде отчет \(([\s\S]*?)\); пропуска този ход\./g,(m,a,e)=>`${a} did not report (${tr(e)}) and skips this turn.`],
+ [/Критериите ([\d, ]+) минават към (.+?)\. /g,'Criteria $1 go to $2. '],
+ [/Ще опита пак при следващия дневен бюджет на Trialog; лимитът при доставчика може още да е изчерпан\./g,'It tries again with the next daily Trialog budget; the provider’s limit may still be used up.'],
+ [/Ще опита пак в следващия рунд\./g,'It tries again in the next round.'],
+ [/Върна се и даде отчет\./g,'It came back and reported.'],
+ [/^([\s\S]+): ([\s\S]+)\. Остават твърде малко ИИ: покани друг, продължи с останалите или вдигни абонамента и опитай пак\.$/,(m,a,e)=>`${a}: ${tr(e)}. Too few AIs are left: invite another, continue with the rest, or upgrade the plan and try again.`],
+ [/^код (-?\d+)( \(.*?\))?: /,(m,n,h)=>`code ${n}${h?' '+tr(h.trim()):''}: `],
+ [/^не отговори — ([\s\S]*)$/,(m,e)=>'did not answer — '+tr(e)],
+];
+const PAT=[
+ [/^над (\d+) знака \((.*)\)$/,'over $1 characters ($2)'],
+ [/^Версия (\S+)\. (.*)$/,(m,v,r)=>`Version ${v}. `+tr(r)],
+ [/^Има по-нова версия (v?\d+(?:\.\d+){0,3})\.$/,'There is a newer version $1.'],
+ [/^(.+) · рунд (\d+)$/,(m,a,n)=>tr(a)+' · round '+n],
+ [/^работа в (.+)$/,'work in $1'],
+ [/^пише (.+)…$/,'$1 is writing…'],
+ [/^(\d+) твоя реплика чака следващия ход$/,'$1 message(s) from you wait for the next turn'],
+ [/^(отхвърлен|одобрен|предложен) · предложи (.+)$/,(m,a,b)=>tr(a)+' · proposed by '+b],
+ [/^Ход на (.+)$/,(m,a)=>tr(a)+': your turn to paste'],
+ [/^План: (.*) · (\w+) · модел: (.*)$/,(m,p,t,mo)=>`Plan: ${tr(p)} · ${t} · model: ${tr(mo)}`],
+ [/^Днес през Trialog: (\d+)\/(\d+) хода$/,'Today via Trialog: $1/$2 turns'],
+ [/^(Акаунт|Вход|Инсталиране|После): ([\s\S]*)$/,(m,k,v)=>({'Акаунт':'Account','Вход':'Sign in','Инсталиране':'Install','После':'Then'})[k]+': '+tr(v)],
+ [/^(.+) акаунт \(планът не се показва\)$/,'$1 account (the plan is not shown)'],[/^остават (.+) от седмичния лимит$/,'$1 of the weekly limit left'],[/^вход с (.+)$/,'signed in with $1'],
+ [/^⚠ ([\s\S]*)$/,(m,x)=>'⚠ '+tr(x)],[/^`(.+)` на този компютър е друга програма \((.*)\)$/,'`$1` on this computer is a different program ($2)'],
+ [/^(.+) работи ✔$/,'$1 works ✔'],[/^(.+) не отговори$/,'$1 did not answer'],
+ [/^Отговор за (\S+)s: „([\s\S]*)“\. Адаптерът е маркиран като проверен\.$/,'Answer in $1s: “$2”. The adapter is marked as verified.'],
+ [/^Работна папка \(по подразбиране (.+)\)$/,'Work folder (default $1)'],
+ [/^(.+) \((\d+)\)$/,(m,a,n)=>tr(a)+' ('+n+')'],
+ [/^Тази сесия: (\d+)\/(\d+) хода .*$/,'This session: $1/$2 turns (reset by your message or a new task).'],
+ [/^· (активен|неактивен|ПРОМЕНЕН|нерегистриран)(.*)$/,(m,a,v)=>'· '+tr(a)+v],
+ [/^източник: написан от мен/,'source: written by me'],[/^източник: /,'source: '],
+ [/^Регистрирай скил „(.+)“$/,'Register skill “$1”'],
+ [/^→ ([\s\S]*)$/,(m,r)=>'→ '+tr(r)],
+ [/^ход на (.+): копирай подканата .*$/,(m,a)=>`${tr(a)}’s turn: copy the prompt into the web chat and paste the answer`],
+ [/^грешка: ([\s\S]*)$/,'error: $1'],
+ [/^Статус: (работи|чака собственика|пауза|завършен|на опашка)(?: — ([\s\S]*))?$/,(m,a,r)=>'Status: '+tr(a)+(r?' — '+tr(r):'')],
+ [/^Рунд (\d+): викани — ([\s\S]*?)(?:\. Не са викани: (.*))?$/,(m,n,o,k)=>`Round ${n}: called — `+o.replace(/ \(([^()]*(?:\([^()]*\)[^()]*)*)\)(?=;|$)/g,(q,w)=>` (${tr(w)})`)+(k?`. Not called: ${k}`:'')],
+ [/^отговорник на критерий (\S+)$/,'responsible for criterion $1'],
+ [/^предложен отговорник на критерий (\S+) според задачата и tier \(ПОЕМАМ: \S+\)$/,'proposed as responsible for criterion $1'],
+ [/^критерий (\S+) няма наличен отговорник — .*$/,'criterion $1 has nobody responsible yet'],
+ [/^проверка на ✓ (\S+) \((.*)\)$/,'checks ✓ $1 ($2)'],[/^извикан от (.+)$/,'called by $1'],
+ [/^Приети критерии \(никой не възрази\): (.*)$/,'Accepted criteria (nobody objected): $1'],
+ [/^(.+) опитва отново и ще получи пропуснатото за преглед\.$/,'$1 tries again and will get what it missed.'],
+ [/^(.+) отново отговаря; получи пропуснатото съдържание и даде отчет\.$/,'$1 answers again; it got what it missed and reported.'],
+ [/^(.+) не участва \((.*)\)\. Останалите продължават\.$/,(m,a,w)=>`${a} does not take part (${tr(w)}). The others continue.`],
+ [/^Предложението на (.+) НЕ е добавено: (.*)\. Съкрати го: „([\s\S]*)…“$/,(m,a,w,t)=>`The proposal of ${a} was NOT added: ${tr(w)}. Shorten it: “${t}…”`],
+ [/^Поканих (.+) \((.+?)\) на мястото на (.+); вижда целия разговор и участва от следващия ход\.$/,'I invited $1 ($2) to replace $3; it sees the whole conversation and takes part from the next turn.'],
+ [/^Поканих (.+) \((.+?)\) в (?:проекта|задачата); участва от следващия ход\.$/,'I invited $1 ($2) to the task; it takes part from the next turn.'],
+ [/^Продължете без (.+): не гласува .*$/,'Continue without $1: it does not vote in this task until I invite it again.'],
+ [/^(.+) не е инсталиран$/,'$1 is not installed'],[/^програмата не тръгна: ([\s\S]*)$/,'the program did not start: $1'],
+ [/^заключването не стана: ([\s\S]*)$/,(m,e)=>'the lock failed: '+tr(e)],
+ [/^командата (?:в agents\.json изключва защитата на CLI|изключва защитата на ИИ програмата) \((.*)\): махни този флаг$/,'the command switches off the AI program’s protection ($1): remove this flag'],
+ [/^папката „(.*)“ не може да се даде на ИИ: .*$/,'the folder “$1” cannot be given to an AI: it must be only its own login folder, e.g. .myai'],
+ [/^няма папка „(.*)“ в домашната ти папка\. .*$/,'there is no folder “$1” in your home folder. First sign in to the AI program from the terminal.'],
+ [/^снимката трябва да е до (\d+) MB$/,'the image must be at most $1 MB'],[/^няма файл (extensions\/.*)$/,'no file $1'],
+ [/^(.+): очаква се текст$/,'$1: text expected'],
+ [/^(Режим „Работа“ е спрян: .*?\.) ([\s\S]+)$/,(m,a,b)=>tr(a)+' '+tr(b)],
+ [/^лимитът от (\d+) хода .*$/,'the limit of $1 turns for this session is reached'],
+ [/^(.+): (.+) — избери как да продължим$/,(m,a,r)=>`${a}: ${tr(r)} — choose how to continue`],
+ [/^не отговори — вероятно .*$/,'did not answer — the account limit is probably used up'],
+ [/^(.+) не гласува .* докато .*$/,'$1 does not vote in this project until invited again'],
+ [/^(.+) пропуска — дневният .*$/,'$1 skips — its daily limit in Trialog is used up.'],
+ [/^(.+) не отговори \(([\s\S]*)\)\.$/,(m,a,e)=>`${a} did not answer (${tr(e)}).`],
+ [/^Работна папка след хода на (.+?): ([\s\S]*)$/,(m,a,g)=>`Work folder after ${a}’s turn: `+g.replace(/(\d+) променени\/нови файла спрямо последния commit/,'$1 changed/new files since the last commit').replace('няма промени спрямо последния commit','no changes since the last commit')],
+ [/^(.+) пропусна хода .*$/,'$1 skipped the turn (owner’s decision).'],
+ [/^постави отговора на (.+)$/,'paste the answer of $1'],
+ [/^сега е ход на (.+): .*$/,'it is $1’s turn now: paste its answer or press “Skip the turn”'],
+ [/^разрешената папка е (.+) — .*$/,'the allowed folder is $1 — pick a folder inside it or change the permissions'],
+ [/^таймаут (\d+)s$/,'timeout $1s'],
+ [/^отговорник: (.+)$/,'responsible: $1'],
+];
+function trNode(n){if(LANG==='bg')return;
+ if(n.nodeType===3){const e=n.parentElement;if(!e||e.closest('[data-nt],script,style,textarea'))return;
+  const v=n.data;if(!/[а-яА-Я]/.test(v))return;const t=v.trim(),r=tr(t);if(r!==t)n.data=v.replace(t,r);return}
+ if(n.nodeType!==1||n.closest('[data-nt],script,style'))return;
+ for(const a of['placeholder','title']){const v=n.getAttribute(a);if(v&&/[а-яА-Я]/.test(v)){const r=tr(v);if(r!==v)n.setAttribute(a,r)}}
+ for(const c of[...n.childNodes])trNode(c)}
+if(LANG!=='bg'){document.documentElement.lang=LANG;document.title=tr(document.title);trNode(document.body);
+ new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(trNode);else trNode(m.target)}})
+  .observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','title']});
+}
+document.getElementById('lang').value=LANG==='bg'?'български':'English';
+document.getElementById('uilang').value=LANG;
+document.getElementById('uilang').onchange=e=>{localStorage.setItem('trialogLang',e.target.value);location.reload()};
+</script>
+<script>
+const TOKEN="__TOKEN__";const $=s=>document.querySelector(s);
+let cur=null,seen=0,agentsKey=null,agentsTouched=false,OV=null,limKey='';const openGroups=new Set(['Готови за работа']);const keys={};
+const changed=(k,v)=>{v=JSON.stringify(v);if(keys[k]===v)return false;keys[k]=v;return true};
+function agentCard(a,busy){const c=E('div',{className:'card'});
+ const h=E('div',{className:'row',style:'margin:0'},E('b',{textContent:a.name}));
+ if(a.installed)h.append(E('span',{className:'badge g',textContent:'инсталиран'}));
+ if(a.installed&&a.logged!=null)h.append(E('span',{className:'badge '+(a.logged?'g':'r'),textContent:a.logged?'влязъл':'не е влязъл'}));
+ h.append(E('span',{className:'badge '+(a.verified?'g':'y'),textContent:a.verified?'проверен':'непроверен'}));
+ if(a.can_work)h.append(E('span',{className:'badge',title:'може да работи с файлове в режим „Работа“',textContent:'✎ работа'}));
+ c.append(h);
+ if(a.conflict)c.append(E('div',{className:'sub r',textContent:'⚠ '+a.conflict}));
+ if(a.installed){
+  c.append(E('div',{textContent:`План: ${a.plan||'неизвестен'} · ${a.tier} · модел: ${a.model}`}));
+  const pct=Math.min(100,Math.round(100*a.used/Math.max(1,a.calls_day)));
+  c.append(E('div',{className:'bar'},E('i',{style:`width:${pct}%;background:${pct>=100?'var(--bad)':pct>75?'var(--warn)':'var(--ok)'}`})),
+   E('div',{className:'sub',textContent:`Днес през Trialog: ${a.used}/${a.calls_day} хода`}),
+   E('div',{className:a.quota?'sub g':'sub',textContent:a.quota?'Акаунт: '+a.quota:'Остатък в акаунта: CLI не го показва'}));
+  if(a.logged===false&&a.login_hint)c.append(E('div',{className:'sub y',textContent:'Вход: '+a.login_hint}));
+ }else{
+  if(a.install_hint)c.append(E('div',{className:'sub',textContent:'Инсталиране: '+a.install_hint}));
+  if(a.login_hint)c.append(E('div',{className:'sub',textContent:'После: '+a.login_hint}));
+ }
+ const lk=a.chat_url||a.site_url;if(lk)c.append(E('div',{className:'sub'},E('a',{href:lk,target:'_blank',rel:'noopener noreferrer',textContent:(a.chat_url?'Отвори чата ↗':'Сайт: вход и регистрация ↗')})));
+ const iso='iso:'+a.id;c.append(E('details',{open:openGroups.has(iso),ontoggle:e=>{e.target.open?openGroups.add(iso):openGroups.delete(iso);e.stopPropagation()}},E('summary',{textContent:'изолация'}),E('div',{className:'sub',textContent:a.isolation||'—'})));
+ if(a.installed){const r=E('div',{className:'row'});
+  r.append(E('button',{className:'sm sec',textContent:a.enabled?'Изключи':'Включи',onclick:()=>post('/api/agent',{action:a.enabled?'disable':'enable',id:a.id})}));
+  r.append(E('button',{className:'sm sec',textContent:'Тествай',disabled:!!busy,title:'1 кратко извикване (брои се в лимита)',onclick:async e=>{
+   e.target.textContent='тества се…';e.target.disabled=true;
+   const r2=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json','X-Trialog-Token':TOKEN},body:JSON.stringify({action:'test',id:a.id})}).catch(()=>null);
+   const j=r2?await r2.json().catch(()=>({})):{};
+   await dlg(j.ok?`${a.name} работи ✔`:`${a.name} не отговори`,j.ok?`Отговор за ${j.sec}s: „${j.answer}“. Адаптерът е маркиран като проверен.`:(j.error||'грешка'),[],'OK');refresh()}}));
+  c.append(r)}
+ return c}
+function E(tag,props,...kids){const e=document.createElement(tag);const{dataset,...rest}=props||{};Object.assign(e,rest);if(dataset)Object.assign(e.dataset,dataset);for(const k of kids)if(k!=null)e.append(k);return e}
+async function post(u,d){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-Trialog-Token':TOKEN},body:JSON.stringify(d||{})}).catch(()=>null);
+ if(!r){$('#offline').hidden=false;window._down=true;return null}
+ const j=await r.json().catch(()=>({}));$('#err').textContent=r.ok?'':(j.error||r.status);refresh();return r.ok?j:null}
+// Диалог вътре в страницата (confirm/prompt не работят във всички браузъри/панели)
+function dlg(title,text,fields,ok,danger){return new Promise(res=>{$('#dlgT').textContent=title;$('#dlgX').textContent=text||'';
+ const F=$('#dlgF');F.replaceChildren();const ins=(fields||[]).map(f=>{const i=E('input',{type:'text',value:f.value||''});F.append(E('label',{textContent:f.label}),i);return i});
+ $('#dlgOk').textContent=ok||'Да';$('#dlgOk').className=danger?'danger':'';$('#dlg').hidden=false;if(ins[0])ins[0].focus();
+ const done=v=>{$('#dlg').hidden=true;$('#dlgOk').className='';$('#dlgOk').onclick=$('#dlgNo').onclick=null;res(v)};
+ $('#dlgNo').onclick=()=>done(null);$('#dlgOk').onclick=()=>{const v=ins.map(i=>i.value.trim());if(v.some(x=>!x))return;done(v)}})}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)$('#dlgNo').click()});
+const ST={active:'работи',waiting_owner:'чака теб',paused:'спряно',done:'готово',queued:'чака ред'};
+let showAll=localStorage.getItem('trialogShowAll')==='1',logKey='';
+const HUMAN=new Set(['Собственик','Система']);
+function visibleMsgs(ms){if(showAll)return ms;const last={};ms.forEach((m,i)=>{if(!HUMAN.has(m.who))last[m.who]=i});
+ return ms.filter((m,i)=>m.who==='Собственик'||(m.who==='Система'?!/^(Рунд \d+:|Работна папка след хода|Статус:|Приети критерии|Одобрени автоматично)/.test(m.text):last[m.who]===i))}
+const TOOL_RE=/<\/?(?:antml:)?(?:function_calls|invoke|parameter)\b[\s\S]*?(?:<\/(?:antml:)?(?:invoke|parameter)>|$)/g;
+function bodyEl(t){const b=E('div',{className:'b'});if(t.includes('<invoke')||t.includes('<function_calls')){t=t.replace(TOOL_RE,'').replace(/\n{3,}/g,'\n\n').trim();
+  if(!t)t=LANG==='en'?'(tried to use tools instead of answering — no answer)':'(опит за ползване на инструменти вместо отговор — няма отговор)'}
+ const re=/^[ \t]*```[^\n]*\n?([\s\S]*?)(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gm;let i=0,m;
+ while((m=re.exec(t))){if(m.index>i)b.append(t.slice(i,m.index));const n=m[1].replace(/\n$/,'').split('\n').length;
+  b.append(E('details',{},E('summary',{textContent:LANG==='en'?`code (${n} lines)`:`код (${n} реда)`}),E('pre',{textContent:m[1]})));
+  i=re.lastIndex;if(!m[0])re.lastIndex++}
+ if(i<t.length)b.append(t.slice(i));return b}
+function welcome(){$('#head').hidden=true;$('#say').hidden=true;$('#projside').hidden=true;cur=null;seen=0;
+ $('#log').innerHTML='';$('#log').append($('#welcomeT').content.cloneNode(true));
+ const more=$('#privmore');if(more)more.onclick=()=>{$('#privacy').hidden=false}}
+$('#help').onclick=welcome;
+let SET={},MODE0=null;const LV={talk:'Само разговор',folder:'Работа в една папка'};
+function openPerm(){const v=SET.level||'folder';for(const r of document.querySelectorAll('input[name=lvl]'))r.checked=r.value===v;
+ $('#permroot').value=SET.work_root||'';$('#permerr').textContent='';$('#perm').hidden=false}
+$('#permbtn').onclick=openPerm;$('#permno').onclick=()=>{$('#perm').hidden=true};
+function privacySeen(){try{return localStorage.getItem('trialogPrivacyOk')==='1'}catch(e){return true}}
+$('#privok').onclick=()=>{try{localStorage.setItem('trialogPrivacyOk','1')}catch(e){} $('#privacy').hidden=true;if(!SET.level&&!window._permAsked){window._permAsked=true;openPerm()}};
+$('#permok').onclick=async()=>{const lvl=(document.querySelector('input[name=lvl]:checked')||{}).value;
+ const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Trialog-Token':TOKEN},body:JSON.stringify({level:lvl,work_root:$('#permroot').value})});
+ const j=await r.json().catch(()=>({}));if(!r.ok){$('#permerr').textContent=j.error||r.status;return}$('#perm').hidden=true;refresh()};
+$('#aadd').onclick=async()=>{const j=await post('/api/agent',{action:'add',id:$('#aid').value,name:$('#aname').value,command:$('#acmd').value,prompt:$('#amode').value,url:$('#aurl').value.trim(),home_dirs:$('#ahome').value.trim(),can_write:$('#awrite').checked,tier:$('#apaid').checked?'paid':'free'});
+ if(j){for(const i of['#aid','#aname','#acmd','#aurl','#ahome'])$(i).value='';$('#awrite').checked=false;openGroups.add('Инсталирани, но изключени')}};
+$('#new').onclick=async()=>{const agents=[...document.querySelectorAll('#agents input:checked')].map(x=>x.value);
+ const j=await post('/api/new',{task:$('#task').value,title:$('#title').value,agents,lang:$('#lang').value,saver:$('#saver').checked,talk_all:$('#newtalk').checked,mode:$('#mode').value});
+ if(j){open(j.id);$('#task').value='';$('#title').value=''}};
+$('#talkall').onclick=()=>{showAll=!showAll;localStorage.setItem('trialogShowAll',showAll?'1':'0');logKey='';refresh()};
+$('#stop').onclick=()=>post('/api/stop',{id:cur});
+$('#skipq').onclick=()=>post('/api/stop',{});
+$('#shutdown').onclick=async()=>{if(await dlg('Изключи програмата','Работещата задача спира. Пускаш програмата отново от прекия път.',[],'Изключи')){window._down=true;await fetch('/api/shutdown',{method:'POST',headers:{'Content-Type':'application/json','X-Trialog-Token':TOKEN},body:'{}'}).catch(()=>{});$('#offline').hidden=false}};
+$('#detect').onclick=()=>{$('#asha').textContent='проверявам…';post('/api/detect')};
+let IMGS=[],imgQ=Promise.resolve(),imgBusy=0,saying=false;const IMG_OK=['image/png','image/jpeg','image/webp'];
+function imgUrl(pid,n){return '/api/image?pid='+encodeURIComponent(pid)+'&name='+encodeURIComponent(n)}
+function drawImgs(){const B=$('#imgs');B.replaceChildren(...IMGS.map(n=>E('span',{className:'thumb'},E('img',{src:imgUrl(cur,n),alt:n}),
+ E('button',{type:'button',className:'sm sec',textContent:'×',title:tr('Махни снимката'),onclick:()=>{IMGS=IMGS.filter(x=>x!==n);drawImgs()}}))))}
+// Качванията вървят едно по едно и остават за проекта, в който са започнати.
+function addImgs(files){const pid=cur;imgBusy++;return imgQ=imgQ.then(()=>upImgs(files,pid)).catch(()=>{}).then(()=>{imgBusy--})}
+async function upImgs(files,pid){const err=$('#imgerr');if(!pid||cur!==pid)return;err.textContent='';
+ for(const f of files){if(IMGS.length>=8){err.textContent=tr('До 8 снимки на реплика.');break}
+  if(!IMG_OK.includes(f.type)){err.textContent=tr('Само png, jpg или webp.')+' ('+(f.name||f.type)+')';continue}
+  if(f.size>5*1024*1024){err.textContent=tr('Снимката е над 5 MB.')+' ('+f.name+')';continue}
+  const r=await fetch('/api/image?pid='+encodeURIComponent(pid),{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Trialog-Token':TOKEN},body:f}).catch(()=>null);
+  const j=r?await r.json().catch(()=>({})):{};if(cur!==pid)return;if(!r||!r.ok){err.textContent=tr('Снимката не е приета')+': '+tr(j.error||String(r?r.status:'мрежа'));continue}
+  if(!IMGS.includes(j.name))IMGS.push(j.name);drawImgs()}}
+$('#imgbtn').onclick=()=>$('#imgfile').click();
+$('#imgfile').onchange=e=>{addImgs([...e.target.files]);e.target.value=''};
+$('#msg').addEventListener('paste',e=>{const fs=[...(e.clipboardData||{}).files||[]].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addImgs(fs)}});
+for(const ev of['dragenter','dragover'])$('#say').addEventListener(ev,e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();$('#say').classList.add('drop')}});
+$('#say').addEventListener('dragleave',()=>$('#say').classList.remove('drop'));
+$('#say').addEventListener('drop',e=>{e.preventDefault();$('#say').classList.remove('drop');addImgs([...e.dataTransfer.files])});
+$('#say').onsubmit=async e=>{e.preventDefault();if(saying||!cur)return;saying=true;
+ try{const pid=cur,wait=imgBusy>0;await imgQ;if(cur!==pid||(wait&&$('#imgerr').textContent))return;   // неприета снимка: човекът решава, преди да прати
+  const t=$('#msg').value.trim(),imgs=[...IMGS];if(!t&&!imgs.length)return;
+  if(await post('/api/say',{id:pid,text:t,images:imgs})){if(cur!==pid)return;if($('#msg').value.trim()===t)$('#msg').value='';IMGS=IMGS.filter(x=>!imgs.includes(x));drawImgs()}
+ }finally{saying=false}};
+$('#msg').onkeydown=e=>{if(e.key==='Enter'&&e.ctrlKey)$('#say').requestSubmit()};
+function open(id){cur=id;seen=0;IMGS=[];drawImgs();$('#imgerr').textContent='';$('#log').innerHTML='';refresh()}
+const MARK_RE=/^[ \t]*(?:ГЛАС|ПОЕМАМ|ПАС ДО|ПРОТИВ|РОЛЯ|ПУБЛИКУВАНЕ):.*\n?/gm;
+function msgEl(m){const h=E('div',{className:'h'},E('b',{textContent:m.who}),E('span',{textContent:m.t.slice(11)+(m.sec?` · ${m.sec}s`:'')}));
+ if(showAll&&m.vote)h.append(E('span',{className:'badge'+(m.vote==='ГОТОВО'?' s-done':''),textContent:m.vote}));
+ const b=m.who==='Система'?E('div',{className:'b',textContent:m.text}):bodyEl(/^(Поканих .+ следващия ход\.|Продължете без .+ отново\.)$/.test(m.text)?tr(m.text):showAll?m.text:m.text.replace(MARK_RE,'').trim()||m.text);if(m.who!=='Система')b.dataset.nt='1';const el=E('div',{className:'m '+m.who},h,b);
+ for(const n of m.images||[]){const u=imgUrl(cur,n);el.append(E('a',{href:u,target:'_blank',rel:'noopener'},E('img',{className:'mimg',src:u,alt:n,loading:'lazy'})))}return el}
+function renderProject(p,rt){
+ $('#head').hidden=false;$('#say').hidden=false;$('#projside').hidden=false;
+ $('#ptitle').textContent=p.title;$('#pstatus').replaceChildren(E('span',{className:'badge s-'+p.status,textContent:ST[p.status]}),' ',
+  E('span',{className:'badge'+(p.mode==='work'?' y':''),textContent:p.mode==='work'?'работа в '+p.work_dir:'разговор'}));
+ const running=rt.pid===p.id;$('#plain').textContent=p.plain||'';
+ const R=$('#reason');R.replaceChildren();if(running){const who=rt.current||'';if(!BUSY||BUSY.who!==who||BUSY.pid!==p.id)BUSY={who,pid:p.id,t0:Date.now()};
+  R.append(E('div',{id:'prog',dataset:{nt:'1'}},E('div',{className:'sub',id:'progtxt'}),E('div',{className:'bar'+(who?'':' ind')},E('div',{className:'fill',id:'progfill'}))));tickProg()}else BUSY=null;
+ if(p.pending_user.length)R.append(E('div',{className:'sub',textContent:`${p.pending_user.length} твоя реплика чака следващия ход`}));
+ $('#stop').hidden=!running&&p.status!=='queued';$('#skipq').hidden=p.status!=='queued';$('#stop').title=p.status==='queued'?tr('Тази задача няма да тръгне. Предишната продължава.'):'';
+ const L=$('#log');if($('#welcome')||!L.childElementCount)logKey='';const ai=p.messages.filter(m=>!HUMAN.has(m.who)).length;
+ $('#talkall').textContent=showAll?tr('Покажи само крайните отговори'):tr('Покажи целия разговор между ИИ')+` (${ai})`;
+ const key=p.id+':'+p.messages.length+':'+showAll;if(key!==logKey){const first=!logKey,stick=first||L.scrollTop+L.clientHeight>=L.scrollHeight-40;
+  L.replaceChildren(...[{who:'Собственик',t:p.created||'',text:p.task||''},...visibleMsgs(p.messages)].map(msgEl));logKey=key;seen=p.messages.length;if(stick)L.scrollTop=L.scrollHeight}
+ const RL=$('#roles');RL.replaceChildren();
+ const roles=p.roles&&typeof p.roles==='object'?p.roles:{};const rn=Object.keys(roles);
+ if(!rn.length)RL.textContent='Още няма. В рунд 1 всеки пише „РОЛЯ: …“.';
+ else for(const n of rn)RL.append(E('div',{textContent:n+': '+roles[n],dataset:{nt:'1'}}));
+ const C=$('#cl');C.replaceChildren();if(!p.checklist.length)C.textContent='Още няма. ИИ-тата предлагат критерии в първия рунд.';
+ for(const c of p.checklist){const cls=c.rejected?' rej':c.approved?'':' pend';
+  const d=E('div',{className:'cl'+cls},E('div',{textContent:`${c.n}. ${c.text}`,dataset:{nt:1}}),
+   E('div',{className:'sub',textContent:(c.rejected?'отхвърлен':c.approved?'одобрен':'предложен')+' · предложи '+c.by}));
+  const own=(p.owners||{})[String(c.n)];if(own)d.append(E('div',{className:'sub',textContent:'отговорник: '+own}));
+  if(c.evidence)d.append(E('div',{className:'ev',textContent:'✓ '+c.evidence_by+': '+c.evidence,dataset:{nt:1}}));
+  C.append(d)}
+ const M=p.manual;$('#manualbox').hidden=!M;
+ if(M){$('#mname').textContent='Ход на '+M.name;$('#mopen').hidden=!M.url;if(M.url)$('#mopen').href=M.url;if($('#mprompt').value!==M.prompt){$('#mprompt').value=M.prompt;$('#mst').textContent='';$('#mans').value=''}}
+ const LA=p.limit_ask;window._lastP=LA;$('#limitbox').hidden=!LA||running;
+ if(LA&&OV){$('#lname').textContent=LA.name+':';$('#lreason').textContent=tr(LA.reason);
+  $('#lplans').hidden=!LA.plans_url;if(LA.plans_url)$('#lplans').href=LA.plans_url;
+  const ben=new Set(p.benched||[]),inP=new Set(p.agents.filter(x=>!ben.has(x)));
+  const c=OV.agents.filter(a=>a.enabled&&a.installed&&a.used<a.calls_day&&!inP.has(a.id)&&a.id!==LA.aid).map(a=>[a.id,a.name])
+   .concat((OV.webchats||[]).filter(w=>!w.added&&!inP.has(w.id)).map(w=>[w.id,w.name+' '+tr('(уеб чат)')]));
+  const k=LA.aid+'|'+c.map(x=>x[0]).join(',');
+  if(k!==limKey){limKey=k;$('#lpick').replaceChildren(...c.map(([v,t])=>E('option',{value:v,textContent:t})));
+   if(!c.length)$('#lpick').append(E('option',{value:'',textContent:tr('няма свободен готов ИИ')}))}
+  $('#linvite').disabled=!c.length}
+ const D=$('#dec');D.replaceChildren();if(!p.decisions.length)D.textContent='—';for(const x of p.decisions)D.append(E('div',{textContent:`• ${x.text} (${x.by})`,dataset:{nt:1}}))}
+function renderOverview(o){OV=o;
+ $('#ver').textContent=`Версия ${o.version}. Равноправен екип от ИИ. Работи само на този компютър.`;
+ const u=o.update||{enabled:false},box=$('#upd');
+ const sig=(u.enabled?1:0)+'\n'+(u.line||'')+'\n'+(u.url||'');
+ if(box.dataset.sig!==sig){box.dataset.sig=sig;box.replaceChildren();
+  if(!u.enabled){box.append(document.createTextNode('Проверка за нова версия: изключена. '),
+   E('button',{className:'sec sm',type:'button',textContent:'Включи проверката',onclick:()=>post('/api/update-check',{enabled:true})}));}
+  else{if(u.line)box.append(document.createTextNode(u.line+' '));
+   if(u.url&&/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/v?\d+(?:\.\d+){0,3}$/.test(u.url))
+    box.append(E('a',{href:u.url,target:'_blank',rel:'noopener noreferrer',textContent:'изданието ↗'}),' ');
+   box.append(E('button',{className:'sec sm',type:'button',textContent:'Изключи проверката',onclick:()=>post('/api/update-check',{enabled:false})}));}}
+ SET=o.settings||{};
+ $('#permtxt').textContent=SET.level?(LV[SET.level]+(SET.level==='folder'&&SET.work_root?': '+SET.work_root:'')):'Още не са избрани';
+ const wopt=$('#mode').querySelector('option[value=work]');const JL=o.jail||{ok:false,why:'',folder:''};wopt.disabled=SET.level!=='folder'||!JL.ok;
+ $('#jailtxt').className='sub '+(JL.ok?'g':'y');$('#jailtxt').style.border='none';
+ $('#jailtxt').replaceChildren(document.createTextNode(JL.ok?'🔒 ИИ-тата са заключени: пишат само в работната папка. Без браузър, без екрана и без другите ти файлове.':'Без заключване: ИИ-тата могат само да разговарят и не пишат файлове.'),' ',E('span',{textContent:JL.ok?'':JL.why}));
+ const mk=SET.level+JL.ok;if(MODE0!==mk){MODE0=mk;$('#mode').value=wopt.disabled?'talk':'work'}
+ wopt.textContent=wopt.disabled?'Работа (недостъпно: виж „Разрешения“)':'Работа: пишат файлове само в работната папка';
+ if(!privacySeen()){if($('#privacy').hidden)$('#privacy').hidden=false}
+ else if(!SET.level&&$('#perm').hidden&&!window._permAsked){window._permAsked=true;openPerm()}
+ const ab=o.about||{};if(ab.donate_url&&/^https:\/\/(www\.)?paypal\.(com|me)\//.test(ab.donate_url)&&!$('#donate').children.length)
+  $('#donate').append(E('a',{href:ab.donate_url,target:'_blank',rel:'noopener noreferrer',className:'badge g',style:'display:inline-block;margin-top:14px;padding:4px 12px;text-decoration:none',textContent:'♥ '+(ab.donate_label||'Подкрепи проекта')}));
+ if(ab.repo_url&&/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(ab.repo_url)&&!$('#share').children.length){
+  const st='display:inline-block;margin:8px 6px 0 0;padding:4px 12px;text-decoration:none';
+  $('#share').append(E('a',{href:ab.repo_url,target:'_blank',rel:'noopener noreferrer',className:'badge',style:st,textContent:'★ Звезда в GitHub'}));
+  const b=E('button',{textContent:'Сподели',title:'Копира кратък текст с линка, за да го пратиш на приятел'});
+  b.onclick=()=>{const t=(LANG==='bg'?'Trialog: няколко ИИ (Claude, ChatGPT, Grok, Gemini…) работят заедно като равни, безплатно и без API ключове: ':'Trialog: several AIs (Claude, ChatGPT, Grok, Gemini…) work together as equals, free and without API keys: ')+ab.repo_url;
+   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent='копирано ✓';setTimeout(()=>b.textContent='Сподели',2500)},()=>prompt('Ctrl+C',t))};
+  $('#share').append(b)}
+ // участници: само готовите (инсталирани и включени); пазим отметките при опресняване
+ const ready=o.agents.filter(a=>a.enabled&&a.installed),key=ready.map(a=>a.id).join(',');
+ if(key!==agentsKey){const A=$('#agents'),prev=new Set([...A.querySelectorAll('input:checked')].map(i=>i.value));A.replaceChildren();
+  const old=new Set((agentsKey||'').split(','));
+  for(const a of ready)A.append(E('label',{},E('input',{type:'checkbox',value:a.id,checked:(agentsTouched||old.has(a.id))?prev.has(a.id):(!a.manual&&a.logged!==false&&(a.verified||a.logged===true)),onchange:()=>{agentsTouched=true}}),a.name));
+  if(!ready.length)A.append(E('div',{className:'sub r',textContent:'Няма готов ИИ — виж вдясно.'}));agentsKey=key}
+ if(changed('ais',[o.agents,o.runtime.pid])){const X=$('#ais');X.replaceChildren();
+ const groups=[['Готови за работа',a=>a.enabled&&a.installed],['Инсталирани, но изключени',a=>!a.enabled&&a.installed],
+  ['Не са инсталирани тук (за други потребители)',a=>a.installed===false],['Проверява се…',a=>a.installed===undefined]];
+ for(const[title,fn]of groups){const list=o.agents.filter(fn);if(!list.length)continue;
+  const g=E('details',{open:openGroups.has(title)},E('summary',{textContent:`${title} (${list.length})`}));
+  g.ontoggle=()=>{g.open?openGroups.add(title):openGroups.delete(title)};
+  for(const a of list)g.append(agentCard(a,o.runtime.pid));X.append(g)}}
+ if(changed('web',o.webchats)){const WC=$('#webcatlist');WC.replaceChildren();for(const w of o.webchats||[])WC.append(E('div',{className:'row',style:'margin-top:4px'},
+  E('span',{textContent:w.name,style:'flex:1'}),E('a',{href:w.url,target:'_blank',rel:'noopener noreferrer',className:'sub',textContent:'сайт ↗'}),
+  w.added?E('span',{className:'badge g',textContent:'добавен'}):E('button',{className:'sm',textContent:'Добави',onclick:()=>post('/api/agent',{action:'add_webchat',id:w.id})})));}
+ $('#asha').textContent=o.agents_sha?'agents.json '+o.agents_sha:'няма agents.json';
+ $('#sess').textContent=`Тази сесия: ${o.session.used}/${o.session.max} хода (нулира се с твое съобщение или нова задача).`;
+ if(!changed('ext',o.extensions))return;const Y=$('#exts');Y.replaceChildren();$('#tipPestene').hidden=o.extensions.some(x=>x.name==='pestene'&&x.state==='активен');if(!o.extensions.length)Y.append(E('div',{className:'sub',textContent:'Няма файлове.'}));
+ for(const x of o.extensions){const d=E('div',{className:'card'},E('b',{textContent:x.name}),' · '+x.state+(x.version?` · v${x.version}`:''));
+  if(x.title)d.append(E('div',{className:'sub',textContent:x.title}));
+  if(x.name==='pestene'&&x.state!=='активен')d.append(E('div',{className:'sub',textContent:'Препоръчан: пести лимит на всички ИИ. Регистрирай → Активирай.'}));
+  if(x.source)d.append(E('div',{className:'sub',textContent:'източник: '+x.source+' · '+x.license}));
+  const r=E('div',{className:'row'});
+  if(x.state!=='активен'&&x.state!=='неактивен')r.append(E('button',{className:'sm sec',textContent:'Регистрирай',onclick:async()=>{
+   const ship=x.name==='pestene'||x.name==='yasni-stapki';
+   const v=await dlg('Регистрирай скил „'+x.name+'“','Записва отпечатък (SHA-256), откъде е и лиценза. После натисни „Активирай“.',
+    [{label:'Откъде е? (URL или „написан от мен“)',value:x.source||(ship?'Trialog':'написан от мен')},{label:'Лиценз',value:x.license||(ship?'AGPL-3.0-or-later':'MIT')}],'Регистрирай');
+   if(v)post('/api/ext',{action:'register',name:x.name,source:v[0],license:v[1]})}}));
+  if(x.state==='неактивен')r.append(E('button',{className:'sm',textContent:'Активирай',onclick:()=>post('/api/ext',{action:'activate',name:x.name})}));
+  if(x.state==='активен')r.append(E('button',{className:'sm sec',textContent:'Деактивирай',onclick:()=>post('/api/ext',{action:'deactivate',name:x.name})}));
+  if(x.can_rollback)r.append(E('button',{className:'sm sec',textContent:'Върни предишна',onclick:()=>post('/api/ext',{action:'rollback',name:x.name})}));
+  d.append(r);Y.append(d)}}
+let first=true;
+async function refresh(){try{const o=await (await fetch('/api/overview')).json();
+ if(window._down){window._down=false;location.reload();return}
+ $('#offline').hidden=true;
+ renderOverview(o);
+ if(first){first=false;
+  {const r=await fetch('/api/current',{method:'POST',headers:{'Content-Type':'application/json','X-Trialog-Token':TOKEN},body:'{}'});const j=await r.json();cur=r.ok?j.id:o.current_project}
+  if(!cur)welcome()}
+ const id=cur;if(id){const r=await fetch('/api/project?id='+encodeURIComponent(id));const p=r.ok?await r.json():null;
+  if(p&&id===cur)renderProject(p,o.runtime)}}catch(e){$('#offline').hidden=false;window._down=true}}
+let BUSY=null;
+function tickProg(){const t=$('#progtxt'),f=$('#progfill');if(!BUSY||!t)return;const s=Math.floor((Date.now()-BUSY.t0)/1000),mm=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+ const en=LANG==='en';let x=BUSY.who?(en?`${BUSY.who} is thinking… ${mm}`:`${BUSY.who} мисли… ${mm}`):(en?'Preparing the next turn…':'Подготвя следващия ход…');
+ x+=s<180?(en?' · working, not frozen':' · работи, не е забило'):(en?' · slow, but still working (it stops by itself if it takes too long)':' · бави се, но работи (ако прекали, спира сам и продължава със следващия)');
+ x+=en?' · you don\'t need to do anything':' · не е нужно да правиш нищо';t.textContent=x;if(f&&BUSY.who)f.style.width=(97*(1-Math.exp(-s/60))).toFixed(1)+'%'}
+setInterval(tickProg,500);setInterval(refresh,2000);refresh();
+
+// копиране: clipboard API, иначе маркиране + execCommand (работи и в панели без clipboard)
+async function copyText(ta,st){ta.focus();ta.select();let ok=false;
+ try{await navigator.clipboard.writeText(ta.value);ok=true}catch(e){try{ok=document.execCommand('copy')}catch(e2){}}
+ st.textContent=ok?'копирано ✓':'маркирано — натисни Ctrl+C';st.className='sub'+(ok?' g':' y')}
+$('#linvite').onclick=()=>{const v=$('#lpick').value;if(v&&cur)post('/api/participant',{id:cur,aid:v,replace:(window._lastP||{}).aid})};
+$('#lcont').onclick=()=>{if(cur)post('/api/limit',{id:cur,choice:'continue'})};
+$('#lretry').onclick=()=>{if(cur)post('/api/limit',{id:cur,choice:'retry'})};
+$('#mcopy').onclick=()=>copyText($('#mprompt'),$('#mst'));
+$('#msend').onclick=async()=>{const t=$('#mans').value.trim();if(!t){$('#err').textContent='постави отговора от уеб чата';return}
+ if(await post('/api/manual',{id:cur,text:t}))$('#mans').value=''};
+$('#mskip').onclick=async()=>{if(await dlg('Пропусни хода','Този ИИ няма да каже нищо в този рунд. Останалите продължават.',[],'Пропусни'))post('/api/manual',{id:cur,skip:true})};
+</script></body></html>

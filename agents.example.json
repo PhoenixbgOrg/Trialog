@@ -1,0 +1,552 @@
+{
+  "_help": "Всеки ИИ е един запис. Включване, изключване, тест и добавяне стават и от интерфейса. prompt: stdin | file ({prompt_file} в argv) | placeholder ({prompt} в argv) | arg. tier: free/paid е само етикет. calls_day: ходове на ден през Trialog. model: по-евтин модел пести лимит. version_reject: ако изходът на version_cmd съдържа този текст, командата е друга програма със същото име. work_argv: командата за режим „Работа“ (ИИ-то пипа файлове само в работната папка); без нея ИИ-то участва само с разговор. use_own_skills: true = ИИ-то ползва и твоите инсталирани скилове/плъгини (по подразбиране false, за да работи еднакво при всички).",
+  "claude": {
+    "name": "Claude",
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 40,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "claude",
+      "-p",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}",
+      "--disable-slash-commands"
+    ],
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "plan_cmd": [
+      "claude",
+      "auth",
+      "status"
+    ],
+    "plan_json_key": "subscriptionType",
+    "install_hint": "curl -fsSL https://claude.ai/install.sh | bash   (или: npm install -g @anthropic-ai/claude-code)",
+    "login_hint": "пусни `claude` веднъж и влез с акаунта си (Pro/Max)",
+    "isolation": "без инструменти, MCP и скилове; вижда глобалния CLAUDE.md и auto-memory на потребителя",
+    "work_argv": [
+      "claude",
+      "-p",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}",
+      "--disable-slash-commands",
+      "--permission-mode",
+      "acceptEdits",
+      "--allowedTools",
+      "Read,Glob,Grep,Edit(./**),Write(./**),WebSearch,WebFetch,Bash(git status),Bash(git diff),Bash(git diff --stat),Bash(git log --oneline -n 20),Bash(ls:*),Bash(python3 -m py_compile:*)"
+    ],
+    "work_isolation": "РАБОТА: пълни права само в работната папка; заключено с bubblewrap (виж README.bg.md, „Режим Работа“)",
+    "use_own_skills": false,
+    "own_skills_remove": [
+      "--disable-slash-commands"
+    ],
+    "own_skills_allow": [
+      "Skill"
+    ],
+    "site_url": "https://claude.ai",
+    "plans_url": "https://claude.com/pricing"
+  },
+  "chatgpt": {
+    "name": "ChatGPT",
+    "image_args": [
+      "--image={image_file}"
+    ],
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 40,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "codex",
+      "exec",
+      "-s",
+      "read-only",
+      "--skip-git-repo-check",
+      "--ephemeral",
+      "--color",
+      "never",
+      "-o",
+      "{output_file}",
+      "-"
+    ],
+    "model_args": [
+      "-m",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "file",
+    "plan_cmd": [
+      "codex",
+      "login",
+      "status"
+    ],
+    "plan_regex": "Logged in using (\\S+)",
+    "plan_format": "{} акаунт (планът не се показва)",
+    "install_hint": "npm install -g @openai/codex",
+    "login_hint": "codex login   (избери Sign in with ChatGPT)",
+    "isolation": "sandbox read-only, ephemeral; изолацията от MCP/памет е непроверена",
+    "work_argv": [
+      "codex",
+      "exec",
+      "-s",
+      "workspace-write",
+      "--skip-git-repo-check",
+      "--ephemeral",
+      "--color",
+      "never",
+      "-o",
+      "{output_file}",
+      "-C",
+      "{workdir}",
+      "-"
+    ],
+    "work_isolation": "РАБОТА: пълни права само в работната папка; заключено с bubblewrap (виж README.bg.md, „Режим Работа“)",
+    "site_url": "https://chatgpt.com",
+    "plans_url": "https://chatgpt.com/pricing"
+  },
+  "grok": {
+    "name": "Grok",
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 30,
+    "timeout": 480,
+    "model": "",
+    "argv": [
+      "grok",
+      "--prompt-file",
+      "{prompt_file}",
+      "--permission-mode",
+      "plan",
+      "--no-memory",
+      "--no-subagents",
+      "--tools",
+      "",
+      "--cwd",
+      "{workdir}"
+    ],
+    "model_args": [
+      "-m",
+      "{model}"
+    ],
+    "prompt": "file",
+    "output": "stdout",
+    "plan_cmd": [
+      "grok",
+      "about"
+    ],
+    "plan_regex": "Subscription Tier\\s+(\\S+)",
+    "install_hint": "виж официалната страница на Grok CLI от xAI",
+    "login_hint": "grok login",
+    "isolation": "plan режим, без памет; схемите на инструментите остават в контекста му",
+    "work_argv": [
+      "grok",
+      "--prompt-file",
+      "{prompt_file}",
+      "--permission-mode",
+      "auto",
+      "--no-memory",
+      "--no-subagents",
+      "--sandbox",
+      "enabled",
+      "--cwd",
+      "{workdir}"
+    ],
+    "work_isolation": "РАБОТА: пълни права само в работната папка; заключено с bubblewrap (виж README.bg.md, „Режим Работа“)",
+    "site_url": "https://grok.com"
+  },
+  "gemini": {
+    "name": "Gemini",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "gemini",
+      "-p",
+      "Изпълни инструкциите от стандартния вход."
+    ],
+    "model_args": [
+      "-m",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "plan_cmd": [],
+    "install_hint": "npm install -g @google/gemini-cli",
+    "login_hint": "пусни `gemini` веднъж и избери вход с Google акаунт (има безплатен лимит)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете за режим само-разговор не са тествани",
+    "site_url": "https://geminicli.com"
+  },
+  "antigravity": {
+    "name": "Antigravity",
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 30,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "agy",
+      "--mode",
+      "plan",
+      "--sandbox",
+      "-p={prompt}"
+    ],
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "quota_cmd": [
+      "agy",
+      "usage"
+    ],
+    "quota_regex": "Weekly Limit Remaining\\s+(\\d+%)",
+    "quota_format": "остават {} от седмичния лимит",
+    "install_hint": "инсталирай Google Antigravity CLI (agy) от официалната страница",
+    "login_hint": "пусни `agy` веднъж и влез с Google акаунт",
+    "isolation": "plan режим + sandbox; промптът се подава като аргумент (до ~120 KB)",
+    "work_argv": [
+      "agy",
+      "--mode",
+      "accept-edits",
+      "--sandbox",
+      "-p={prompt}"
+    ],
+    "work_isolation": "РАБОТА: пълни права само в работната папка; заключено с bubblewrap (виж README.bg.md, „Режим Работа“)",
+    "site_url": "https://antigravity.google"
+  },
+  "kiro": {
+    "name": "Kiro",
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 30,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "kiro-cli",
+      "chat",
+      "--trust-tools="
+    ],
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "plan_cmd": [
+      "kiro-cli",
+      "whoami"
+    ],
+    "plan_regex": "Logged in with (\\S+)",
+    "plan_format": "вход с {}",
+    "install_hint": "инсталирай Kiro CLI от kiro.dev",
+    "login_hint": "kiro-cli login",
+    "isolation": "разговор: --trust-tools= (нито един инструмент). Няма work_argv: kiro-cli 3.10.2 казва, че --trust-tools важи и извън папката, а във v3 fs_write включва изтриване. В help няма флаг за локална граница на папката.",
+    "site_url": "https://kiro.dev"
+  },
+  "opencode": {
+    "name": "OpenCode",
+    "enabled": true,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 30,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "opencode",
+      "run",
+      "--agent",
+      "plan"
+    ],
+    "model_args": [
+      "-m",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "strip_regex": "^> \\S+ · .*$\\n?",
+    "install_hint": "curl -fsSL https://opencode.ai/install | bash",
+    "login_hint": "работи и без вход с безплатните модели; `opencode auth login` за твой акаунт",
+    "isolation": "агент plan (без промени по файлове); безплатен модел по подразбиране",
+    "site_url": "https://opencode.ai"
+  },
+  "muse": {
+    "name": "Muse",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "muse",
+      "exec",
+      "--prompt-file",
+      "{prompt_file}"
+    ],
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "prompt": "file",
+    "output": "stdout",
+    "install_hint": "Muse Code CLI",
+    "login_hint": "muse login (иска вход в Meta)",
+    "isolation": "НЕПРОВЕРЕН адаптер — режимът само-разговор не е тестван"
+  },
+  "qwen": {
+    "name": "Qwen",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "qwen",
+      "-p",
+      "Изпълни инструкциите от стандартния вход."
+    ],
+    "model_args": [
+      "-m",
+      "{model}"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "install_hint": "npm install -g @qwen-code/qwen-code",
+    "login_hint": "пусни `qwen` веднъж и влез с Qwen OAuth (безплатен лимит)",
+    "isolation": "НЕПРОВЕРЕН адаптер",
+    "site_url": "https://chat.qwen.ai"
+  },
+  "copilot": {
+    "name": "Copilot",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "copilot",
+      "-p",
+      "{prompt}"
+    ],
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "npm install -g @github/copilot",
+    "login_hint": "пусни `copilot` и влез с GitHub акаунт (има безплатен план)",
+    "isolation": "НЕПРОВЕРЕН адаптер — без флагове за забрана на инструменти",
+    "site_url": "https://github.com/features/copilot"
+  },
+  "cursor": {
+    "name": "Cursor",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "cursor-agent",
+      "-p",
+      "--output-format",
+      "text",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "curl https://cursor.com/install -fsS | bash",
+    "login_hint": "cursor-agent login (Cursor акаунт, има безплатен план)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "version_cmd": [
+      "cursor-agent",
+      "--version"
+    ],
+    "version_reject": "grok",
+    "site_url": "https://cursor.com"
+  },
+  "amazonq": {
+    "name": "Amazon Q",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "q",
+      "chat",
+      "--no-interactive",
+      "--trust-tools=",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "инсталирай Amazon Q Developer CLI от aws.amazon.com",
+    "login_hint": "q login (безплатен AWS Builder ID)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "site_url": "https://aws.amazon.com/q/developer/"
+  },
+  "amp": {
+    "name": "Amp",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "amp",
+      "-x",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "npm install -g @sourcegraph/amp",
+    "login_hint": "amp login (има безплатен режим)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "site_url": "https://ampcode.com"
+  },
+  "ollama": {
+    "name": "Ollama (локален)",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "ollama",
+      "run",
+      "llama3.2"
+    ],
+    "prompt": "stdin",
+    "output": "stdout",
+    "install_hint": "curl -fsSL https://ollama.com/install.sh | sh   и   ollama pull llama3.2",
+    "login_hint": "не е нужен акаунт — моделът работи на твоя компютър (нужни са RAM/GPU)",
+    "isolation": "локален модел: без интернет и без акаунт; качеството зависи от модела",
+    "site_url": "https://ollama.com"
+  },
+  "droid": {
+    "name": "Factory Droid",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "droid",
+      "exec",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "curl -fsSL https://app.factory.ai/cli | sh",
+    "login_hint": "droid (вход с Factory акаунт)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "site_url": "https://factory.ai"
+  },
+  "qoder": {
+    "name": "Qoder",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "qodercli",
+      "-p",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "инсталирай Qoder CLI от qoder.com",
+    "login_hint": "qodercli login",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "site_url": "https://qoder.com"
+  },
+  "iflow": {
+    "name": "iFlow",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "iflow",
+      "-p",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "install_hint": "npm install -g @iflow-ai/iflow-cli",
+    "login_hint": "пусни `iflow` и влез (безплатен)",
+    "isolation": "НЕПРОВЕРЕН адаптер — флаговете са по документацията [О]; натисни „Тествай“",
+    "site_url": "https://iflow.cn"
+  },
+  "kimi": {
+    "name": "Kimi",
+    "enabled": false,
+    "verified": false,
+    "tier": "free",
+    "calls_day": 20,
+    "timeout": 420,
+    "model": "",
+    "argv": [
+      "kimi",
+      "-p",
+      "{prompt}"
+    ],
+    "prompt": "placeholder",
+    "output": "stdout",
+    "model_args": [
+      "--model",
+      "{model}"
+    ],
+    "install_hint": "npm install -g @moonshot-ai/kimi-code",
+    "login_hint": "kimi login (Kimi Code акаунт)",
+    "isolation": "НЕПРОВЕРЕН адаптер [О]: в режим -p Kimi ползва автоматични разрешения за инструменти — пуска се в празна папка",
+    "site_url": "https://www.kimi.com"
+  },
+  "webchat": {
+    "name": "Уеб чат (ръчно)",
+    "manual": true,
+    "enabled": true,
+    "verified": true,
+    "tier": "free",
+    "calls_day": 1000,
+    "isolation": "уеб чат: нищо не се изпълнява на компютъра; ти копираш подканата в браузъра и връщаш отговора",
+    "install_hint": "нищо за инсталиране — ползва чат в браузъра (claude.ai, chatgpt.com, grok.com, gemini.google.com, kimi.com…)",
+    "login_hint": "влез в уеб чата в браузъра"
+  }
+}

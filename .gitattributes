@@ -1,0 +1,8 @@
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
+# вътрешни файлове: не влизат в чистото копие за GitHub
+PUBLISHING.md export-ignore
+docs/SPREADING.md export-ignore
+tools/clean_release.py export-ignore

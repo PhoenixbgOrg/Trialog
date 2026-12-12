@@ -1,0 +1,16 @@
+# лични данни и състояние — не се качват в GitHub
+agents.json
+projects/
+state/
+workdir/
+archive/
+extensions/registry.json
+extensions/.history/
+extensions/CHANGELOG.md
+__pycache__/
+*.tmp*
+selfdev/
+settings.json
+TRIALOG.md
+workspace/
+release/
