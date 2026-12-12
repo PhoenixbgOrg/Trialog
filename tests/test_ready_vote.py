@@ -89,11 +89,14 @@ class ReadyVoteTests(unittest.TestCase):
 
     def test_single_cli_error_skips_turn(self):
         # Еднократна грешка/таймаут не спира екипа и не е ГОТОВО.
+        # Ремонт (бюджет/откази): временна грешка получава най-много ЕДИН повторен опит; ако и той не мине и
+        # няма заместник, собственикът получава една ясна причина вместо безкрайни повторения.
         agents = {"claude": _agent("Claude"), "chatgpt": _agent("ChatGPT")}
         _, project = self._run(agents, {"claude": (READY, None), "chatgpt": (None, "таймаут 420s")})
-        self.assertIsNone(project.get("limit_ask"))
         self.assertNotEqual(project["status"], "done")
         self.assertTrue(any("пропуска този ход" in m["text"] for m in project["messages"]))
+        self.assertIn("повторен опит", project["limit_ask"]["reason"])
+        self.assertEqual(project["budget"]["by"]["chatgpt"], 2)          # един опит + един повторен
 
     def test_limit_error_benches_and_continues_in_autonomous(self):
         # Изчерпан лимит, но остават двама → без питане; ИИ-то е настрана, екипът продължава.

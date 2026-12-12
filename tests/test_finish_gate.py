@@ -94,7 +94,10 @@ class SimpleChatTests(unittest.TestCase):
         agents = json.loads(Path(self.m.AGENTS_FILE).read_text(encoding="utf-8"))
         agents["claude"]["work_argv"] = ["unused"]
         Path(self.m.AGENTS_FILE).write_text(json.dumps(agents), encoding="utf-8")
-        made = self.route("/api/new", task="направи файл", agents=["claude", "grok"], mode="work")
+        # Предварителната проверка иска сега наличен изпълнител; тук „unused“ се представя за инсталиран.
+        real = self.m.shutil.which
+        with patch.object(self.m.shutil, "which", lambda x, *a, **k: "/usr/bin/true" if x == "unused" else real(x, *a, **k)):
+            made = self.route("/api/new", task="направи файл", agents=["claude", "grok"], mode="work")
         self.assertEqual(self.m.load(made["id"])["work_dir"], str(Path(self.m.BASE).resolve() / "workspace"))
         self.assertTrue((Path(self.m.BASE) / "workspace").is_dir())
 

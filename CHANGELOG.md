@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Unreleased (local repair, not published)
+
+- Per-task turn budget (TRIALOG_TASK_BUDGET, default 30) stored in the task, checked before every turn, not reset by pause, owner message, restart or manual hand-off; failed attempts count; manual turns counted separately and once; extra turns only via the explicit "Add 10 turns" owner action (/api/budget). [tested with fake agents]
+- "Work" mode needs an executor available now (installed, enabled, work_argv, not exhausted); a plan label or old test is not enough. Missing login, denied permission and wrong mode are not retried; a temporary failure gets at most one retry; with no capable substitute the task stops with one reason. [tested with fake agents]
+- File tasks: DONE and checkmarks are not evidence. Declared files (ФАЙЛ:) must exist, be readable and stay inside the work folder; "verified" only after ПРЕГЛЕД: by another AI on the same content hash; a changed file is re-reviewed alone; the task closes after verification without a final vote round. Discussion tasks need no files. [tested with fake agents]
+- Short status: turns used, stop reason, delivered files with created / started / tried-as-user kept apart ("not verified" by default). [tested with fake agents; UI not checked in a browser]
+
 ## 2.1
 
 - Several AIs work together as equals on one task. No API keys: everyone uses their own accounts.

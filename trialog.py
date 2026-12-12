@@ -22,6 +22,7 @@ HOST = "127.0.0.1"
 IS_WIN = sys.platform == "win32"
 PORT = int(os.environ.get("TRIALOG_PORT", "8765"))
 MAX_SESSION = int(os.environ.get("TRIALOG_MAX_CALLS_SESSION", "30"))
+TASK_BUDGET = int(os.environ.get("TRIALOG_TASK_BUDGET", "30"))   # ходове на задача: пази се в проекта, не се нулира
 CONTEXT_CHARS = 24000
 SAVER_CONTEXT_CHARS = 9000
 SKILLS_CHARS = 4000
@@ -55,6 +56,9 @@ TAKE_RE = re.compile(r"^[ \t]*ПОЕМАМ:[ \t]*([0-9]+)[ \t]*$", re.M)
 ROLE_RE = re.compile(r"^[ \t]*РОЛЯ:[ \t]*(.{3,200})[ \t]*$", re.M)
 OBJ_RE = re.compile(r"^[ \t]*ПРОТИВ:[ \t]*([0-9]+)\b[ \t]*(.{0,300})$", re.M)
 WAIT_RE = re.compile(r"^[ \t]*ПАС ДО:[ \t]*(ГОТОВО|[0-9]+)[ \t]*$", re.M | re.I)
+FILE_RE = re.compile(r"^[ \t]*ФАЙЛ:[ \t]*([^|\n]{1,300}?)[ \t]*(?:\|[ \t]*(.{0,300}))?$", re.M)
+REVIEW_RE = re.compile(r"^[ \t]*ПРЕГЛЕД:[ \t]*(\S{1,300})[ \t]+(ОК|OK|ПРОБЛЕМ)\b[ \t]*(.{0,300})$", re.M)
+TRIED_RE = re.compile(r"^[ \t]*ИЗПРОБВАНО:[ \t]*(\S{1,300})[ \t]+(СТАРТИРАНО|ПОТРЕБИТЕЛ)\b[ \t]*(.{0,300})$", re.M)
 PUB_RE = re.compile(r"^[ \t]*ПУБЛИКУВАНЕ:[ \t]*(ГОТОВО|СПИРА)[ \t]*$", re.M)
 ALLOWED_AUTHORS = {"Trialog <trialog@localhost>"}
 ALLOWED_EMAILS = {"noreply@anthropic.com"}
@@ -484,6 +488,19 @@ def normalize(p):
     p.setdefault("mode", "talk")
     p.setdefault("work_dir", None)
     p.setdefault("manual", None)
+    b = p.get("budget")
+    if not isinstance(b, dict):
+        # стар запис: вече дадените ходове на ИИ се броят, за да не започне от нула
+        done = sum(1 for m in p.get("messages", []) if m.get("who") not in ("Система", "Собственик"))
+        b = {"limit": TASK_BUDGET, "used": done}
+    for k, v in (("limit", TASK_BUDGET), ("used", 0), ("manual", 0), ("manual_turns", []), ("extra", []), ("by", {})):
+        b.setdefault(k, v)
+    p["budget"] = b
+    if p.get("kind") not in ("files", "discussion") or p.get("mode") != "work":
+        p["kind"] = "files" if p.get("mode") == "work" and p.get("kind") != "discussion" else "discussion"
+    if not isinstance(p.get("deliverables"), dict):
+        p["deliverables"] = {}
+    p.setdefault("expect", None)
     return p
 
 
@@ -650,8 +667,284 @@ def set_status(p, status, reason=""):
 
 
 def progress_hash(p):
+    """За задача с файлове напредък е само промяна в предадените файлове, не в чеклиста или мненията."""
+    if p.get("kind") == "files":
+        rows = sorted([k, d.get("sha"), d.get("status")] for k, d in (p.get("deliverables") or {}).items())
+        return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
     rows = [[c["n"], c["text"], c["approved"], c["rejected"], c.get("evidence")] for c in p["checklist"]]
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
+
+
+# ------------------------------------------------------------------ бюджет на задачата
+def budget_left(p):
+    b = p["budget"]
+    return b["limit"] - b["used"]
+
+
+def budget_reason(p):
+    b = p["budget"]
+    return f"бюджетът на задачата е изчерпан ({b['used']}/{b['limit']} хода); още ходове само с „Добави 10 хода“"
+
+
+def spend(p, aid):
+    """Всеки опит за автоматичен ход се брои (и неуспешният), преди извикването."""
+    b = p["budget"]
+    b["used"] += 1
+    b["by"][aid] = b["by"].get(aid, 0) + 1
+
+
+def count_manual(p, turn):
+    """Ръчният ход се брои отделно и само веднъж за дадения turn id."""
+    b = p["budget"]
+    if turn and turn not in b["manual_turns"]:
+        b["manual_turns"].append(turn)
+        b["manual"] += 1
+
+
+def extend_budget(p, add):
+    if type(add) is not int or not 1 <= add <= 200:
+        raise ValueError("add: цяло число от 1 до 200")
+    p["budget"]["limit"] += add
+    p["budget"]["extra"].append({"add": add, "by": "Собственик", "t": now()})
+
+
+# ------------------------------------------------------------------ откази и изпълнители
+AUTH_RE = re.compile(r"not logged in|log ?in required|please (?:run .{0,40})?log ?in|unauthori[sz]ed|\b401\b|authenticat"
+                     r"|sign ?in|credential|invalid api key|no api key|входът|входа си", re.I)
+PERM_RE = re.compile(r"permission denied|not permitted|\bEACCES\b|\bEPERM\b|read-only file system|\b403\b|forbidden"
+                     r"|approval required|requires approval|sandbox.{0,30}(?:denied|blocked)", re.I)
+MODE_HINTS = ("не е инсталиран", "командата в agents.json", "промптът е твърде дълъг", "на Windows този ИИ",
+              "опита да ползва инструменти", "заключването не стана", "програмата не тръгна", "Режим „Работа“ е спрян")
+BLOCK_BG = {"auth": "няма вход", "permission": "отказано разрешение", "mode": "неподходящ режим или команда",
+            "transient": "временна грешка и неуспешен повторен опит"}
+NO_EXECUTOR = "няма наличен изпълнител с право да пише файлове в работната папка — покани или включи такъв ИИ"
+EXTERNAL = "извън ход на ИИ"
+
+
+def classify_error(err):
+    """limit | mode | auth | permission | transient. Само transient получава един повторен опит."""
+    e = err or ""
+    if "лимитът на акаунта" in e or LIMIT_RE.search(e):
+        return "limit"
+    if any(h in e for h in MODE_HINTS):
+        return "mode"
+    if AUTH_RE.search(e):
+        return "auth"
+    if PERM_RE.search(e):
+        return "permission"
+    return "transient"
+
+
+def can_execute(p, aid, agents):
+    """Изпълнител = сега наличен CLI с work_argv. Етикет tier/план или стар успешен тест не стигат."""
+    a = agents.get(aid)
+    if not a or a.get("manual") or not a.get("work_argv") or not a.get("enabled", True):
+        return False
+    if aid in p.get("benched", []) or aid in p.get("agent_outages", {}) or aid in p.get("blocked", {}):
+        return False
+    return (not agent_exhausted(aid, a) and bool(shutil.which(a["work_argv"][0]))
+            and not PLANS.get(aid, {}).get("conflict"))
+
+
+def executors(p, agents):
+    return [x for x in p["agents"] if can_execute(p, x, agents)]
+
+
+def block_agent(p, aid, agents, kind, err):
+    """Липса на вход, отказано разрешение, неподходящ режим: без автоматичен повторен опит в тази задача."""
+    name = agents[aid]["name"]
+    p.setdefault("blocked", {})[aid] = {"kind": kind, "reason": err[:300], "round": p["round"]}
+    p.get("agent_outages", {}).pop(aid, None)
+    p.get("recovery_pending", {}).pop(aid, None)
+    p.get("retried", {}).pop(aid, None)
+    bench(p, aid, automatic=True)
+    notice = f"{name} е спрян за тази задача без автоматичен повторен опит ({BLOCK_BG[kind]}): {err[:200]}"
+    p.setdefault("participant_reports", {})[aid] = notice
+    add_msg(p, "Система", notice)
+
+
+def stop_blocked(p, aid, a, kind):
+    """Една ясна причина; екипът не се вика да обсъжда блокера."""
+    name = a["name"]
+    p["limit_ask"] = {"aid": aid, "name": name, "reason": BLOCK_BG[kind],
+                      "plans_url": safe_url(a.get("plans_url")) or safe_url(a.get("site_url"))}
+    p.pop("round_state", None)
+    set_status(p, "waiting_owner", f"{name}: {BLOCK_BG[kind]} — няма друг изпълнител с право да пише файлове")
+
+
+# ------------------------------------------------------------------ предадени файлове и независим преглед
+def deliverable_path(work_dir, rel):
+    """(път, None) или (None, причина). Само вътре в работната папка, без .., абсолютни пътища и symlink."""
+    if not work_dir:
+        return None, "задачата няма работна папка"
+    rel = (rel or "").strip().strip("\x60'\"")
+    if not rel or "\x00" in rel or len(rel) > 300:
+        return None, "невалиден път"
+    parts = re.split(r"[\\/]+", rel)
+    if os.path.isabs(rel) or rel.startswith("~") or re.match(r"^[A-Za-z]:", rel) or ".." in parts:
+        return None, "път извън работната папка"
+    root = os.path.realpath(work_dir)
+    path = os.path.join(root, *[x for x in parts if x not in ("", ".")] or ["."])
+    if os.path.realpath(path) != path or not inside(path, root, allow_equal=False):
+        return None, "връзка (symlink) или път извън работната папка"
+    if path == os.path.join(root, MEMORY_FILE):
+        return None, "TRIALOG.md се пише от Trialog"
+    return path, None
+
+
+def file_state(work_dir, rel):
+    """(sha256, размер, None) или (None, None, причина). Само чете; нищо не се изпълнява."""
+    path, why = deliverable_path(work_dir, rel)
+    if why:
+        return None, None, why
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None, None, "няма такъв файл"
+    except OSError as e:
+        return None, None, f"не се чете: {e.strerror or e}"
+    with open(fd, "rb") as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, None, "не е обикновен файл"
+        if st.st_size == 0:
+            return None, None, "празен файл"
+        h = hashlib.sha256()
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest(), st.st_size, None
+
+
+def norm_rel(p, rel):
+    path, why = deliverable_path(p.get("work_dir"), rel)
+    if why:
+        return None, why
+    return os.path.relpath(path, os.path.realpath(p["work_dir"])).replace(os.sep, "/"), None
+
+
+def fix_expect(p, files, by):
+    """Очакваният резултат се фиксира веднъж: от собственика при старта или при първото обявяване."""
+    if p.get("expect") is None and files:
+        p["expect"] = {"files": list(dict.fromkeys(files))[:20], "by": by, "t": now(), "round": p["round"]}
+    for rel in files:
+        p["deliverables"].setdefault(rel, {"status": "missing", "sha": None, "declared_by": by})
+
+
+def refresh_files(p, who):
+    """Хешира известните файлове; промяна се приписва на who и изисква нов преглед само на този файл."""
+    changed = []
+    for rel, d in p["deliverables"].items():
+        sha, size, err = file_state(p.get("work_dir"), rel)
+        if sha == d.get("sha"):
+            continue
+        if d.get("status") in ("verified", "rejected"):
+            changed.append(rel)
+        for k in ("verified_by", "verified_sha", "review_by", "review_note", "tried"):
+            d.pop(k, None)
+        if sha is None:
+            d.update(status="missing", sha=None, size=None, error=err)
+        else:
+            d.update(status="delivered", sha=sha, size=size, author=who, error=None, delivered_round=p["round"])
+    return changed
+
+
+def file_markers(p, who, text, shown=None):
+    """ФАЙЛ / ПРЕГЛЕД / ИЗПРОБВАНО от отговора. „ГОТОВО“ и ✓ сами по себе си не значат нищо."""
+    text = FENCE_RE.sub("", text)
+    D, notes, declared = p["deliverables"], [], []
+    for rel, use in FILE_RE.findall(text):
+        r, why = norm_rel(p, rel.strip())
+        if why:
+            notes.append(f"ФАЙЛ {rel.strip()[:80]}: отказан — {why}.")
+            continue
+        declared.append(r)
+        D.setdefault(r, {"status": "missing", "sha": None, "declared_by": who})
+        if use.strip():
+            D[r]["usage"] = use.strip()[:300]
+    fix_expect(p, declared, who)
+    for rel in refresh_files(p, who):
+        notes.append(f"{rel} е променен след преглед: нужен е нов преглед само на него.")
+    for rel in declared:
+        if D[rel]["status"] == "missing":
+            notes.append(f"ФАЙЛ {rel}: не е предаден — {D[rel].get('error') or 'няма такъв файл'}.")
+    for rel, verdict, note in REVIEW_RE.findall(text):
+        r, why = norm_rel(p, rel)
+        d = D.get(r) if r else None
+        if not d or not d.get("sha"):
+            notes.append(f"ПРЕГЛЕД {rel[:80]}: няма такъв предаден файл.")
+        elif d.get("author") == who:
+            notes.append(f"ПРЕГЛЕД {r} от {who} не се зачита: авторът не проверява сам себе си.")
+        elif shown and r in shown and shown[r] != d["sha"]:
+            notes.append(f"ПРЕГЛЕД {r} не се зачита: файлът е променен след показаната версия.")
+        elif verdict == "ПРОБЛЕМ":
+            d.update(status="rejected", review_by=who, review_note=note.strip()[:300])
+        else:
+            d.update(status="verified", verified_by=who, verified_sha=d["sha"], review_note=note.strip()[:300])
+    for rel, level, note in TRIED_RE.findall(text):
+        r, _ = norm_rel(p, rel)
+        d = D.get(r) if r else None
+        if d and d.get("sha") and d.get("author") != who:
+            d.setdefault("tried", {})[level] = {"by": who, "sha": d["sha"], "note": note.strip()[:200]}
+    if notes:
+        add_msg(p, "Система", " ".join(notes))
+
+
+def files_verdict(p):
+    """None, ако всички очаквани и обявени файлове са предадени и проверени от друг върху същата версия."""
+    exp = (p.get("expect") or {}).get("files") or []
+    if not exp:
+        return "няма фиксиран очакван файл (ФАЙЛ: <път>)"
+    D = p["deliverables"]
+    for rel in exp + [k for k in D if k not in exp]:
+        d = D.get(rel) or {}
+        if d.get("status", "missing") == "missing":
+            return f"{rel}: не е предаден"
+        if d["status"] == "rejected":
+            return f"{rel}: прегледът намери проблем"
+        if d["status"] != "verified" or d.get("verified_sha") != d.get("sha"):
+            return f"{rel}: предаден, но не е проверен независимо"
+    return None
+
+
+def file_review_prompt(p, targets):
+    out = []
+    for rel, sha in targets.items():
+        d = p["deliverables"].get(rel) or {}
+        path, why = deliverable_path(p.get("work_dir"), rel)
+        body = read_output(path)[:6000] if not why else ""
+        if "\x00" in body:
+            body = f"(двоичен файл, {d.get('size')} байта — прегледай го в работната папка, ако имаш достъп)"
+        out.append(f"ПРЕГЛЕД НА ФАЙЛ (ти не си авторът): {rel} · sha256 {sha[:12]} · автор {d.get('author')}"
+                   + (f" · ползване: {d['usage']}" if d.get("usage") else "")
+                   + f"\nСЪДЪРЖАНИЕ (до 6000 знака):\n{body}\n")
+    return ("\n\n" + "\n".join(out) + "Напиши за всеки файл на отделен ред: ПРЕГЛЕД: <път> ОК <бележка> или "
+            "ПРЕГЛЕД: <път> ПРОБЛЕМ <причина>. Ако наистина си го пуснал: ИЗПРОБВАНО: <път> СТАРТИРАНО <как> "
+            "(или ПОТРЕБИТЕЛ, ако си го изпробвал като потребител). Иначе пиши „не е проверено“.\n")
+
+
+def file_label(d):
+    st = d.get("status")
+    if st == "missing":
+        return "не е предаден"
+    lab = {"delivered": "създаден, чака независим преглед", "rejected": f"създаден, прегледът намери проблем ({d.get('review_by')})",
+           "verified": f"създаден, проверен от {d.get('verified_by')}"}.get(st, st)
+    tried = d.get("tried") or {}
+    lab += "; стартиран: " + (f"да (по думите на {tried['СТАРТИРАНО']['by']})" if "СТАРТИРАНО" in tried else "не е проверено")
+    lab += "; изпробван като потребител: " + (f"да (по думите на {tried['ПОТРЕБИТЕЛ']['by']})" if "ПОТРЕБИТЕЛ" in tried else "не е проверено")
+    return lab
+
+
+def summary_lines(p):
+    """Кратко за човека: изразходван бюджет и какво реално е предадено."""
+    b = p.get("budget") or {}
+    out = [f"Ходове: {b.get('used', 0)}/{b.get('limit', 0)}" + (f", ръчни: {b['manual']}" if b.get("manual") else "") + "."]
+    if p.get("kind") == "files":
+        D = p.get("deliverables") or {}
+        if not D:
+            out.append("Предадени файлове: няма.")
+        for rel, d in D.items():
+            out.append(f"{rel} — {file_label(d)}" + (f" · ползване: {d['usage']}" if d.get("usage") else ""))
+    return out
 
 
 def list_projects():
@@ -1471,6 +1764,19 @@ WORK_RULES = """
 - Скилове/плъгини: само безплатни, от доверени източници, в работната папка, с запис в CHANGELOG.
 - TRIALOG.md в папката се пише от Trialog (обща памет на екипа) — не го редактирай.
 """
+FILE_RULES = """
+ЗАДАЧА С ФАЙЛОВЕ: „ГОТОВО“ и ✓ не са доказателство. Trialog сам проверява, че файловете са в работната папка.
+- Начален файл: предай го с ред ФАЙЛ: <относителен път> | <кратко как се ползва на целевата система>.
+  Формата избирате според задачата и получателя: Windows .exe, macOS .app, Linux пакет, уеб, CLI или документ.
+  HTML не е задължителен и не е нужен пакет за всяка ОС.
+- Само пътища вътре в работната папка; абсолютни пътища, .. и symlink се отказват. Очакван резултат: {expect}
+- Проверява друг ИИ, не авторът: ПРЕГЛЕД: <път> ОК <бележка> или ПРЕГЛЕД: <път> ПРОБЛЕМ <причина>.
+  Промяна на файла след преглед изисква нов преглед само на него.
+- Отделяй „създадено“, „стартирано“ и „изпробвано от гледната точка на потребителя“:
+  ИЗПРОБВАНО: <път> СТАРТИРАНО <как> или ИЗПРОБВАНО: <път> ПОТРЕБИТЕЛ <как>.
+  Ако няма GUI или не си го пуснал, пиши „не е проверено“; не заобикаляй защитите.
+- Задачата приключва сама, щом файловете са проверени; финален кръг гласове не е нужен.
+"""
 TALK_ONLY = "\nТвоят CLI няма безопасен режим за работа с файлове: в този проект участваш само с разговор и преглед.\n"
 
 
@@ -1519,6 +1825,9 @@ def build_prompt(p, aid, agents, review_n=None):
     extra = ""
     if p.get("mode") == "work":
         extra = WORK_RULES.format(dir=p["work_dir"]) if agents[aid].get("work_argv") else TALK_ONLY
+        if p.get("kind") == "files":
+            exp = (p.get("expect") or {}).get("files")
+            extra += FILE_RULES.format(expect=", ".join(exp) if exp else "още не е фиксиран — първото ФАЙЛ: го фиксира")
     review_n = review_n if review_n is not None else p.get("review_targets", {}).get(aid)
     # Поканеният вижда целия контекст на първия си ход, дори да е проверяващ.
     recovery = p.get("recovery_pending", {}).get(aid)
@@ -1551,6 +1860,8 @@ def build_prompt(p, aid, agents, review_n=None):
                  "кажи мнението си за пропуснатото и зачети работата на заместника. Не връщай отговорниците назад.\n"
                if recovery else "")
             + (("\n\n" + publish) if publish else "")
+            + (file_review_prompt(p, p["file_review_targets"][aid])
+               if p.get("kind") == "files" and p.get("file_review_targets", {}).get(aid) else "")
             + f"\n\nРУНД {p['round']}. ТВОЯТ ХОД ({me}).\n")
 
 
@@ -1641,6 +1952,7 @@ def preferred_workers(criterion, eligible, agents):
 def select_round(p, eligible, agents):
     """Кой говори в рунда и защо. Връща [(aid, причина)] и задава review_targets."""
     p["review_targets"] = {}
+    p["file_review_targets"] = {}
     mark = p.get("sched_mark")
     new = p["messages"][mark:] if mark is not None else []
     approved = [c for c in p["checklist"] if c["approved"] and not c["rejected"]]
@@ -1652,8 +1964,24 @@ def select_round(p, eligible, agents):
         return [(pub, "публикуване по PUBLISHING.md")] if pub in eligible else []
     if p.get("talk_all"):
         return [(x, "всички говорят (настройка)") for x in eligible]
+    pending = [r for r, d in (p.get("deliverables") or {}).items() if d.get("status") == "delivered"]
+    if p.get("kind") == "files" and pending:          # само прегледът на сменения/новия файл, не цялата задача
+        out = {}
+        for k, rel in enumerate(pending):
+            d = p["deliverables"][rel]
+            cand = [x for x in eligible if x in agents and agents[x]["name"] != d.get("author")]
+            if not cand:
+                p["no_reviewer"] = rel
+                return []
+            rv = next((x for x in cand if x not in out), cand[k % len(cand)])
+            out.setdefault(rv, f"преглед на файл {rel} ({d.get('author')})")
+            p["file_review_targets"].setdefault(rv, {})[rel] = d["sha"]
+        return [(x, out[x]) for x in eligible if x in out]
     if mark is None or not approved:
         return [(x, "няма одобрен чеклист — роли и критерии") for x in eligible]
+    if not open_c and p.get("kind") == "files":     # ✓ не е доказателство: без кръг гласове, само изпълнителите
+        ex = [x for x in eligible if can_execute(p, x, agents)]
+        return [(x, "няма предаден и проверен файл — изпълнителят го предава (ФАЙЛ: <път>)") for x in ex]
     if not open_c:
         return [(x, "всички критерии имат доказателства — глас за ГОТОВО") for x in eligible]
     by_name = {agents[x]["name"]: x for x in eligible if x in agents}
@@ -1716,6 +2044,8 @@ def plain_status(p, rt=None):
         return head + (p.get("reason") or "Напиши съобщение, за да продължат").rstrip(".") + "."
     if st == "queued":
         return head + "Чака предишната задача да свърши."
+    if st == "paused" and p.get("budget") and p["budget"]["used"] >= p["budget"]["limit"]:
+        return head + "Спряно: " + (p.get("reason") or "").rstrip(".") + "." + ask
     if st == "paused":
         return head + "Спряно: " + (p.get("reason") or "без причина").rstrip(".") + ". Напиши съобщение и продължават." + ask
     if rt.get("pid") == p.get("id"):
@@ -1915,7 +2245,17 @@ def run_project(pid):
                             add_msg(p, "Система", f"{agents[aid]['name']} не участва ({why}). Останалите продължават.")
                     if p["status"] != "active":
                         break
+                    if budget_left(p) <= 0:
+                        set_status(p, "paused", budget_reason(p))
+                        break
+                    if p.get("kind") == "files" and not executors(p, agents):
+                        set_status(p, "paused", NO_EXECUTOR)
+                        break
                     calls = select_round(p, eligible, agents) if eligible else []
+                    nr = p.pop("no_reviewer", None)
+                    if nr:
+                        set_status(p, "paused", f"няма независим проверяващ за {nr}: наличните ИИ са негови автори")
+                        break
                     live = [x for x, _ in calls if not unavailable(x, agents)]
                     gone = [x for x, _ in calls if x not in live]
                     if gone and (live or len(calls) < len(eligible)):   # викнат, но недостъпен: питаме
@@ -1957,6 +2297,9 @@ def run_project(pid):
                     if RT["session_calls"] >= MAX_SESSION:
                         set_status(p, "paused", f"лимитът от {MAX_SESSION} хода за тази сесия е достигнат")
                         break
+                    if budget_left(p) <= 0:                 # пази се в задачата: пауза/рестарт/ръчен ход не го нулират
+                        set_status(p, "paused", budget_reason(p))
+                        break
                     why = unavailable(aid, agents)
                     if why:
                         if agent_exhausted(aid, a):
@@ -1973,11 +2316,16 @@ def run_project(pid):
                         break
                     if a.get("manual"):                 # уеб чат: чакаме собственика да пренесе отговора
                         p["manual"] = {"aid": aid, "name": a["name"], "url": safe_url(a.get("chat_url")),
+                                       "turn": secrets.token_hex(6),
                                        "prompt": build_prompt(p, aid, agents)}
                         p["round_state"] = {"order": order[i + 1:], "votes": votes, "before": before, "n": n}
                         set_status(p, "waiting_owner", f"ход на {a['name']}: копирай подканата в уеб чата и постави отговора")
                         break
                     count_call(aid)                 # и неуспешните извиквания се броят
+                    spend(p, aid)                   # бюджетът на задачата: и неуспешните опити
+                    if p.get("kind") == "files":
+                        refresh_files(p, EXTERNAL)  # промени между ходовете не се приписват на следващия
+                    save(p)
                     prompt = build_prompt(p, aid, agents)
                 RT["current"] = a["name"]
                 t0 = time.time()
@@ -1991,7 +2339,23 @@ def run_project(pid):
                         if not RT["stop"]:
                             fails = p.setdefault("fails", {})
                             fails[aid] = fails.get(aid, 0) + 1
-                            limit = "лимитът на акаунта" in err or bool(LIMIT_RE.search(err))
+                            kind = classify_error(err)
+                            limit = kind == "limit"
+                            retried = p.setdefault("retried", {})
+                            if kind in ("auth", "permission", "mode") or (kind == "transient" and retried.get(aid)):
+                                block_agent(p, aid, agents, kind, err)
+                                if p.get("kind") == "files" and not executors(p, agents):
+                                    stop_blocked(p, aid, a, kind)
+                                    break
+                                left = [x for x in p["agents"] if x not in p.get("benched", [])
+                                        and x not in p.get("agent_outages", {}) and not unavailable(x, agents)]
+                                if len(left) < 2:
+                                    ask_limit(p, aid, a, BLOCK_BG[kind] + " — " + err[:160], None)
+                                    break
+                                save(p)
+                                continue
+                            if kind == "transient":
+                                retried[aid] = 1            # най-много един ограничен повторен опит
                             replacement = record_outage(p, aid, agents, err, limit)
                             others = [x for x in p["agents"] if x != aid and x not in p.get("benched", [])
                                       and x not in p.get("agent_outages", {}) and not unavailable(x, agents)]
@@ -2007,6 +2371,7 @@ def run_project(pid):
                             save(p)
                         continue
                     p.setdefault("fails", {}).pop(aid, None)
+                    p.get("retried", {}).pop(aid, None)
                     if p.get("recovery_pending", {}).pop(aid, None) is not None:
                         p.setdefault("participant_reports", {})[aid] += " Върна се и даде отчет."
                         add_msg(p, "Система", f"{a['name']} отново отговаря; получи пропуснатото съдържание и даде отчет.")
@@ -2016,6 +2381,9 @@ def run_project(pid):
                     votes.append(vote)
                     apply_markers(p, a["name"], out)
                     add_msg(p, a["name"], out, vote, round(time.time() - t0, 1))
+                    if p.get("kind") == "files":
+                        file_markers(p, a["name"], out, p.get("file_review_targets", {}).get(aid))
+                        save(p)
                     if p.get("mode") == "work" and a.get("work_argv"):
                         g = git_summary(p["work_dir"])
                         if g:
@@ -2030,9 +2398,28 @@ def run_project(pid):
                 # Готово е само ако всички налични ИИ са гласували ГОТОВО в един и същи рунд.
                 active = [x for x in p["agents"] if x in agents and x not in p.get("benched", [])
                           and x not in p.get("agent_outages", {}) and not unavailable(x, agents)]
-                if (votes and len(votes) == n and n >= len(active) and all(v == "ГОТОВО" for v in votes)
-                        and all(c.get("evidence") for c in approved)):      # мълчание не е ГОТОВО
+                ready = bool(votes and len(votes) == n and n >= len(active) and all(v == "ГОТОВО" for v in votes)
+                             and all(c.get("evidence") for c in approved))      # мълчание не е ГОТОВО
+                files = p.get("kind") == "files"
+                verdict = None
+                if files:
+                    refresh_files(p, EXTERNAL)
+                    verdict = files_verdict(p)
+                    if verdict and votes and all(v == "ГОТОВО" for v in votes):
+                        add_msg(p, "Система", f"ГОТОВО не е доказателство: {verdict}.")
+                if files and verdict is None and all(c.get("evidence") for c in approved):
+                    set_status(p, "done", "файловете са предадени и проверени независимо")   # без финален кръг гласове
+                elif ready and not files:
                     set_status(p, "done", "всички ИИ казаха, че е готово")
+                elif files and progress_hash(p) == before:
+                    p["stall"] += 1
+                    if p["stall"] >= 2:
+                        set_status(p, "paused", "два кръга без напредък по файловете: " + verdict)
+                    else:
+                        save(p)
+                elif files:
+                    p["stall"] = 0
+                    save(p)
                 elif not approved:
                     p["no_checklist"] += 1
                     if p["no_checklist"] >= 2:
@@ -2116,6 +2503,9 @@ def wake(p):
     """Съобщение от човека (или „Опитай пак“) пуска работата отново. Вика се под plock."""
     p["stall"] = p["no_checklist"] = 0
     p["user_start"] = time.time()
+    if budget_left(p) <= 0:                     # съобщение не добавя ходове; само „Добави 10 хода“
+        set_status(p, "paused", budget_reason(p))
+        return
     if RT["pid"]:
         enqueue(p)
     else:
@@ -2131,6 +2521,8 @@ def retry_limited(p):
     state = p.get("agent_outages", {}).pop(la["aid"], None)
     if state:
         p.setdefault("recovery_pending", {})[la["aid"]] = state
+    p.get("blocked", {}).pop(la["aid"], None)     # изрично „Опитай пак“ от собственика
+    p.get("retried", {}).pop(la["aid"], None)
     if la["aid"] in p.get("benched", []):
         p["benched"].remove(la["aid"])
 
@@ -2258,6 +2650,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 with plock:
                     p = load(q.get("id", [""])[0])
                     p["plain"] = plain_status(p)
+                    p["summary"] = summary_lines(p)
                     return self.send(200, p)
         except (ValueError, FileNotFoundError) as e:
             return self.send(404, {"error": str(e)})
@@ -2333,6 +2726,16 @@ class H(http.server.BaseHTTPRequestHandler):
                     raise ValueError(bad)
                 if not any(load_agents()[k].get("work_argv") for k in chosen):
                     raise ValueError("никой от избраните ИИ няма режим „Работа“")
+                if not executors({"agents": chosen}, agents):   # сега наличен, не етикет или стар тест
+                    raise ValueError("никой от избраните ИИ не може да пише файлове сега (не е инсталиран, изключен или с изчерпан лимит)")
+            kind = ("discussion" if d.get("kind") == "discussion" else "files") if mode == "work" else "discussion"
+            want = d.get("deliverables") or []
+            if isinstance(want, str):
+                want = [x for x in want.splitlines() if x.strip()]
+            if not isinstance(want, list) or len(want) > 20 or not all(isinstance(x, str) for x in want):
+                raise ValueError("deliverables: до 20 относителни пътя")
+            if want and kind != "files":
+                raise ValueError("файлове се очакват само в задача с режим „Работа“")
             pid = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
             p = {"id": pid, "title": txt("title", 120) or task[:60], "task": task, "agents": chosen,
                  "mode": mode, "work_dir": wd,
@@ -2340,7 +2743,15 @@ class H(http.server.BaseHTTPRequestHandler):
                  "talk_all": bool(d.get("talk_all")), "owners": {}, "roles": {},
                  "status": "active", "reason": "", "created": now(), "updated": now(), "round": 0,
                  "user_start": time.time(), "messages": [], "checklist": [], "decisions": [], "pending_user": [],
-                 "stall": 0, "no_checklist": 0, "ask": None}
+                 "stall": 0, "no_checklist": 0, "ask": None, "kind": kind}
+            normalize(p)
+            fixed = []
+            for x in want:
+                r, why = norm_rel(p, x)
+                if why:
+                    raise ValueError(f"{x[:80]}: {why}")
+                fixed.append(r)
+            fix_expect(p, fixed, "Собственик")
             with plock:
                 os.makedirs(PROJECTS, mode=0o700, exist_ok=True)
                 with open(ppath(pid, "md"), "w", encoding="utf-8") as f:
@@ -2426,6 +2837,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     write_agents(register)  # без detect/CLI извиквания и без достъп до акаунт
                 if aid in p["agents"]:                       # беше оставен настрана: връща се
                     p["benched"].remove(aid)
+                    p.get("blocked", {}).pop(aid, None)
                     state = p.get("agent_outages", {}).pop(aid, None)
                     if state:
                         p.setdefault("recovery_pending", {})[aid] = state
@@ -2508,9 +2920,20 @@ class H(http.server.BaseHTTPRequestHandler):
                     rs["votes"].append(vote)
                     apply_markers(p, m["name"], t)
                     add_msg(p, m["name"], t, vote)
+                    count_manual(p, m.get("turn") or f"msg-{len(p['messages'])}")   # отделно и само веднъж
+                    if p.get("kind") == "files":
+                        file_markers(p, m["name"], t)
                 p["manual"], p["round_state"] = None, rs
                 set_status(p, "active")
                 start_runner(pid, reset_session=False)
+            elif path == "/api/budget":         # допълнителен бюджет: само изрично действие на собственика
+                add = d.get("add")
+                extend_budget(p, add)
+                add_msg(p, "Собственик", f"Добавих {add} хода към бюджета на задачата (общо {p['budget']['limit']}).")
+                if p["status"] == "paused" and not p.get("manual") and not p.get("limit_ask") and RT["pid"] != pid:
+                    wake(p)
+                else:
+                    save(p)
             elif path == "/api/saver":
                 p["saver"] = bool(d.get("on"))
                 save(p)
