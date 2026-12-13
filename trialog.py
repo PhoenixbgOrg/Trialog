@@ -17,7 +17,7 @@ Env: TRIALOG_PORT=8765  TRIALOG_MAX_CALLS_SESSION=30
 import datetime, fnmatch, glob, hashlib, http.server, ipaddress, json, os, random, re, secrets, shutil, signal
 import shlex, socket, stat, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
-VERSION = "2.1"
+VERSION = "2.2"
 HOST = "127.0.0.1"
 IS_WIN = sys.platform == "win32"
 PORT = int(os.environ.get("TRIALOG_PORT", "8765"))
